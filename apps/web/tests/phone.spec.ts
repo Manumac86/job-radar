@@ -1,3 +1,4 @@
+import { openFold } from "./folds";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 // Phone width (390 px, touch), as the owner uses Job Radar over Tailscale (job-dashboard spec,
@@ -14,7 +15,16 @@ async function pageWidth(page: Page): Promise<number> {
 test("no main screen scrolls sideways at 390 px", async ({ page }) => {
   await page.goto("/offers");
   const offer = await page.locator('a[href^="/offers/"]').first().getAttribute("href");
-  const routes = ["/", "/offers", offer!, "/pipeline", "/people", "/sources", "/notifications"];
+  const routes = [
+    "/",
+    "/metrics",
+    "/offers",
+    offer!,
+    "/pipeline",
+    "/people",
+    "/sources",
+    "/notifications",
+  ];
   for (const route of routes) {
     await page.goto(route);
     await page.waitForLoadState("networkidle");
@@ -246,6 +256,7 @@ test("Offer detail: triage and copy draft work at 390 px", async ({ page, contex
   expect(found).toBe(true);
   const copy = page.getByRole("button", { name: "Copy draft" });
   if (!(await copy.isEnabled())) {
+    await openFold(page, "draft");
     await page.getByRole("button", { name: "Generate draft" }).tap();
     await expect(copy).toBeEnabled();
   }
@@ -271,23 +282,67 @@ test("Offer detail: triage and copy draft work at 390 px", async ({ page, contex
 test("Offers list: the score never overlaps the title, even while awaiting a score", async ({
   page,
 }) => {
+  // Offers come ten to a page: check every page, and that one of them is awaiting a score.
   await page.goto("/offers?applied=1");
-  const entries = page.getByRole("list", { name: "Offers" }).getByRole("listitem");
-  const n = await entries.count();
-  expect(n).toBeGreaterThan(3);
-  await expect(page.getByRole("list", { name: "Offers" })).toContainText("Awaiting");
-  for (let i = 0; i < n; i++) {
-    const entry = entries.nth(i);
-    const score = (await entry.locator("div").first().boundingBox())!;
-    const scoreContent = await entry
-      .locator("div")
-      .first()
-      .evaluate((el) => {
-        const r = (el.firstElementChild ?? el).getBoundingClientRect();
-        return r.right;
-      });
-    const title = (await entry.getByRole("link").first().boundingBox())!;
-    expect(scoreContent, `entry ${i}`).toBeLessThanOrEqual(title.x);
-    expect(score.x + score.width).toBeLessThanOrEqual(title.x);
+  const pager = page.getByText(/^Page 1 of (\d+)$/);
+  const pages = (await pager.count()) ? Number(/of (\d+)/.exec(await pager.innerText())![1]) : 1;
+  let awaiting = false;
+  for (let p = 1; p <= pages; p++) {
+    await page.goto(`/offers?applied=1&page=${p}`);
+    const entries = page.getByRole("list", { name: "Offers" }).getByRole("listitem");
+    const n = await entries.count();
+    expect(n).toBeGreaterThan(0);
+    if ((await page.getByRole("list", { name: "Offers" }).innerText()).includes("Awaiting"))
+      awaiting = true;
+    for (let i = 0; i < n; i++) {
+      const entry = entries.nth(i);
+      const score = (await entry.locator("div").first().boundingBox())!;
+      const scoreContent = await entry
+        .locator("div")
+        .first()
+        .evaluate((el) => {
+          const r = (el.firstElementChild ?? el).getBoundingClientRect();
+          return r.right;
+        });
+      const title = (await entry.getByRole("link").first().boundingBox())!;
+      expect(scoreContent, `entry ${i}`).toBeLessThanOrEqual(title.x);
+      expect(score.x + score.width).toBeLessThanOrEqual(title.x);
+    }
   }
+  expect(awaiting).toBe(true);
+});
+
+test("choosing a page in the grouped rail closes it (redesign D1)", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Toggle Sidebar" }).first().tap();
+  const sidebar = page.getByRole("dialog", { name: "Sidebar" });
+  await sidebar.getByRole("list", { name: "Search" }).getByRole("link", { name: "Offers" }).tap();
+  await expect(page).toHaveURL(/\/offers$/);
+  await expect(sidebar).toBeHidden();
+});
+
+for (const path of ["/metrics", "/sources"]) {
+  test(`${path} does not scroll sideways at 390 px (redesign group 2)`, async ({ page }) => {
+    await page.goto(path);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+}
+
+test("the offer detail keeps its actions in a bottom bar, with no sideways scroll", async ({
+  page,
+}) => {
+  await page.goto("/offers?applied=1&q=Northwind");
+  await page.getByRole("link", { name: "Contract AI Engineer" }).tap();
+  const bar = page.getByTestId("decide-bar");
+  await expect(bar).toBeVisible();
+  const box = (await bar.boundingBox())!;
+  const vp = page.viewportSize()!;
+  expect(box.y + box.height).toBeGreaterThan(vp.height - 2);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
 });

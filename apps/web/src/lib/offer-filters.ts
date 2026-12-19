@@ -1,3 +1,4 @@
+import { ELIGIBILITY_STATUSES, type EligibilityStatus } from "@job-radar/core/eligibility";
 import type { OfferFilters } from "@job-radar/db";
 
 export type SearchParams = Record<string, string | string[] | undefined>;
@@ -39,5 +40,12 @@ export function parseOfferFilters(
     offset: (page - 1) * pageSize,
     // "Show applied" off by default: offers with an application are left out.
     applied: one(sp["applied"]) === "1" ? "include" : "exclude",
+    // "Show not eligible" off by default (work-eligibility D7).
+    eligibility: list(sp["eligibility"]).filter((e): e is EligibilityStatus =>
+      (ELIGIBILITY_STATUSES as readonly string[]).includes(e),
+    ),
+    ineligible: one(sp["ineligible"]) === "1" ? "include" : "exclude",
+    // Snoozed offers leave the list until their day; "snoozed=1" lists only them (redesign D5).
+    snoozed: one(sp["snoozed"]) === "1" ? "only" : "exclude",
   };
 }

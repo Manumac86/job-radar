@@ -4,7 +4,6 @@ import { Building2, Copy, ExternalLink, RefreshCw, ShieldAlert } from "lucide-re
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -23,6 +22,8 @@ export interface DraftView {
   screeningAnswers: { question: string; answer: string }[];
   suggestedRate: { amount: number; currency: string; period: string; reasoning: string } | null;
   verifyBeforeSending: string[];
+  /** Claims about the owner with the CV line behind each (cited-generated-text D4). */
+  claims: { claim: string; cv_line: string | null }[];
   companyFactsUsed: { fact: string; source: string }[];
   instruction: string | null;
   model: string;
@@ -36,9 +37,12 @@ export function DraftsPanel({
   drafts,
   cvOptions = [],
   recommendedCv = null,
+  showRate = true,
 }: {
   offerId: number;
   drafts: DraftView[];
+  /** The suggested rate is shown for contract work only (redesign D8). */
+  showRate?: boolean;
   /** Master CV first, then the variants; empty when the owner has no variants. */
   cvOptions?: { id: string; name: string }[];
   recommendedCv?: string | null;
@@ -62,9 +66,8 @@ export function DraftsPanel({
     });
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between gap-2">
-        <CardTitle>Draft</CardTitle>
+    <section aria-label="Draft" className="space-y-4">
+      <div className="flex flex-row items-center justify-end gap-2 empty:hidden">
         {drafts.length > 1 ? (
           <Select value={draft ? String(draft.id) : ""} onValueChange={setSelected}>
             <SelectTrigger className="w-40" aria-label="Draft version">
@@ -80,8 +83,8 @@ export function DraftsPanel({
             </SelectContent>
           </Select>
         ) : null}
-      </CardHeader>
-      <CardContent className="space-y-4">
+      </div>
+      <div className="space-y-4">
         {draft ? (
           <>
             <div
@@ -118,7 +121,7 @@ export function DraftsPanel({
                 ))}
               </div>
             ) : null}
-            {draft.suggestedRate ? (
+            {showRate && draft.suggestedRate ? (
               <p className="text-sm">
                 Suggested rate:{" "}
                 <strong>
@@ -145,6 +148,21 @@ export function DraftsPanel({
                       >
                         source <ExternalLink className="size-3" aria-hidden />
                       </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {draft.claims.length ? (
+              <div className="space-y-1" data-testid="draft-claims">
+                <h3 className="text-sm font-medium">Claims about you</h3>
+                <ul className="space-y-0.5 text-sm">
+                  {draft.claims.map((c, n) => (
+                    <li key={n}>
+                      {c.claim}{" "}
+                      <span className="text-xs text-muted-foreground">
+                        {c.cv_line ? `Your CV: “${c.cv_line}”` : "Not found in your CV"}
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -198,7 +216,7 @@ export function DraftsPanel({
             {draft ? "Regenerate" : "Generate draft"}
           </Button>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }

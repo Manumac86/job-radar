@@ -33,6 +33,7 @@ export interface PersonView {
   phone: string | null;
   other: string | null;
   note: string | null;
+  kind: string | null;
 }
 
 export interface OfferPeople {
@@ -65,6 +66,7 @@ export async function toPersonView(p: PersonWithCompany): Promise<PersonView> {
     phone: p.phone,
     other: p.other,
     note: p.note,
+    kind: p.kind,
   };
 }
 

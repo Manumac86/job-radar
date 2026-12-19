@@ -12,6 +12,7 @@ const worker = createWorker(
         researchClient: testing.researchClient,
         newPageReader: testing.newPageReader,
         mailConnect: testing.mailConnect,
+        boardFetch: testing.boardFetch,
       }
     : {},
 );

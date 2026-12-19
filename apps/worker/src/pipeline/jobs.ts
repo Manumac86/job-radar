@@ -1,12 +1,16 @@
-import { appTimeZone } from "@job-radar/core";
+import { appTimeZone, dayIn } from "@job-radar/core";
 import {
   applicationsWithoutResponse,
+  markContactReminded,
+  outreachFollowUpsDue,
   followUpsDue,
   interviewsNeedingReminder,
   markNoResponseSuggested,
   markReminderSent,
+  returnFromSnooze,
   type Db,
 } from "@job-radar/db";
+import { log } from "../log";
 import type { Notifier } from "../notifier";
 
 /** 14 days in "applied" with no update: suggest "no response" and a follow-up, once. */
@@ -83,6 +87,53 @@ export function sendFollowUpReminders(
       applicationId: application.id,
       dedupeKey,
     });
+    count++;
+  }
+  return count;
+}
+
+/**
+ * The daily snooze pass (redesign D5): offers whose snooze has run out get their "Back from
+ * snooze" note. No model is called; the lists already show them from their day on.
+ */
+export function backFromSnooze(db: Db, now = new Date()): number {
+  const n = returnFromSnooze(db, now);
+  if (n) log.info("offers back from snooze", { offers: n });
+  return n;
+}
+
+const CHANNEL_WORDS: Record<string, string> = {
+  linkedin: "on LinkedIn",
+  email: "by email",
+  phone: "by phone",
+  event: "at an event",
+  other: "",
+};
+
+/**
+ * Outreach follow-ups (company-people-outreach D4): a first message or follow-up with nothing
+ * logged for that person since, after `days` days, raises one follow-up reminder. The reminder
+ * goes to the owner only; no model sees it.
+ */
+export function sendOutreachFollowUps(
+  db: Db,
+  notifier: Notifier,
+  days: number | null,
+  now = new Date(),
+): number {
+  if (!days) return 0;
+  let count = 0;
+  for (const entry of outreachFollowUpsDue(db, days, dayIn(now, appTimeZone()))) {
+    const at = entry.companyName ? ` at ${entry.companyName}` : "";
+    const how = CHANNEL_WORDS[entry.channel] ?? "";
+    notifier.notify({
+      kind: "follow_up",
+      title: `Follow up with ${entry.personName}${at}? No reply in ${days} days`,
+      body: `You wrote to ${entry.personName}${at}${how ? ` ${how}` : ""} on ${entry.occurredOn} and nothing is logged since. A short, friendly follow-up often gets an answer. Log a reply or the follow-up on their page to reset this.`,
+      offerId: entry.offerId,
+      dedupeKey: `outreach_follow_up:${entry.id}`,
+    });
+    markContactReminded(db, entry.id, now);
     count++;
   }
   return count;

@@ -1,4 +1,7 @@
 import { capacityStatus, isInterviewStage } from "@job-radar/core/pipeline";
+import { conversationsForApplication, openApplicationsAtSameCompany } from "@job-radar/db";
+import { loadInterview } from "@job-radar/core";
+import { readStories } from "@/components/interview/stories-for-offer";
 import {
   boardApplications,
   committedWeeklyHours,
@@ -8,6 +11,8 @@ import {
   portalUpdatesForApplication,
   latestInterviewPreps,
   listStages,
+  missingDetails,
+  applicationTimeline,
   NO_RESPONSE_DAYS,
 } from "@job-radar/db";
 import { AlertTriangle } from "lucide-react";
@@ -18,9 +23,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { EmailEntry } from "@/components/email-entry";
 import { PortalEntry } from "@/components/portal-entry";
 import { db } from "@/lib/db";
+import { formatDate } from "@/lib/format";
 import { toEmailView, type EmailView } from "@/lib/emails";
 import { toPortalView, type PortalUpdateView } from "@/lib/portal-updates";
-import { cvOptions, readPreferences } from "@/lib/profile";
+import { cvOptions, profileDir, readPreferences } from "@/lib/profile";
 import { Board, type CardData } from "./board";
 
 export const metadata: Metadata = { title: "Pipeline" };
@@ -33,6 +39,10 @@ function toCards(
   labels: Map<string, string>,
   emailsOf: (applicationId: number) => EmailView[],
   portalOf: (applicationId: number) => PortalUpdateView[] = () => [],
+  variantsExist = false,
+  closing: ReadonlySet<string> = new Set(),
+  recentOf: (applicationId: number) => { at: string; message: string }[] = () => [],
+  stageOrder: ReadonlyMap<string, number> = new Map(),
 ): CardData[] {
   const now = at.getTime();
   return rows.map(({ application, offer, nextStep, interviews, engagement }) => ({
@@ -78,6 +88,19 @@ function toCards(
     cv: application.cvVariant
       ? { id: application.cvVariant, name: application.cvVariantName ?? application.cvVariant }
       : null,
+    contact: application.contactType ?? null,
+    applyReason: application.applyReason ?? null,
+    // Closed applications are marked in the drawer only (apply-with-context D4).
+    missingDetails: missingDetails(application, variantsExist),
+    open: !closing.has(application.stage),
+    recent: recentOf(application.id),
+    showEngagement:
+      offer.engagementType === "contract" ||
+      Boolean(engagement) ||
+      // From "offer received" on in the stage order, custom stages included.
+      ((stageOrder.get(application.stage) ?? -1) >=
+        (stageOrder.get("offer_received") ?? Infinity) &&
+        (!closing.has(application.stage) || application.stage === "accepted")),
     emails: emailsOf(application.id),
     portalUpdates: portalOf(application.id),
     canPrepare: isInterviewStage(application.stage, labels.get(application.stage) ?? ""),
@@ -95,8 +118,14 @@ function toCards(
   }));
 }
 
-export default function PipelinePage() {
+export default async function PipelinePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ missing?: string }>;
+}) {
+  const onlyMissing = (await searchParams).missing === "1";
   const d = db();
+  const cvChoices = cvOptions();
   const stages = listStages(d);
   const rows = boardApplications(d);
   const labels = new Map(stages.map((s) => [s.key, s.label]));
@@ -105,7 +134,8 @@ export default function PipelinePage() {
   const stageLabel = (key: string) => labels.get(key) ?? key;
   const portalSuggestions = pendingPortalSuggestions(d);
   const portalCandidatesOf = new Map(portalSuggestions.map((s) => [s.update.id, s.candidates]));
-  const cards = toCards(
+  const interviewBank = loadInterview(profileDir()).bank;
+  const built = toCards(
     rows,
     new Date(),
     latestInterviewPreps(d),
@@ -118,7 +148,39 @@ export default function PipelinePage() {
       portalUpdatesForApplication(d, id).map((u) =>
         toPortalView(u, portalCandidatesOf.get(u.id), stageLabel),
       ),
-  );
+    cvChoices.length > 1,
+    new Set(stages.filter((s) => s.isClosing).map((s) => s.key)),
+    (id) =>
+      applicationTimeline(d, id)
+        .slice(-3)
+        .reverse()
+        .map((e) => ({ at: formatDate(e.at, true), message: e.message })),
+    new Map(stages.map((s, n) => [s.key, n])),
+  ).filter((c) => !onlyMissing || (c.missingDetails && c.open));
+  // Interview stages show the owner's stories, career answers and questions (interview-story-bank).
+  const cards = built
+    .map((c) => ({
+      ...c,
+      conversations: conversationsForApplication(d, c.id),
+      linkable: openApplicationsAtSameCompany(d, c.id),
+    }))
+    .map((c) => {
+      if (!c.canPrepare && !c.prep) return c;
+      const s = readStories(d, c.offerId, c.title, interviewBank);
+      return {
+        ...c,
+        interview: {
+          stories: s.items.map((i) => ({
+            title: i.story.title,
+            requirement: i.requirement,
+            cv_line: i.cv_line,
+          })),
+          stale: s.stale,
+          answers: s.answers.map((a) => ({ question: a.question, answer: a.answer })),
+          questions: interviewBank.questions,
+        },
+      };
+    });
   const { prefs } = readPreferences();
   const capacity = prefs
     ? capacityStatus(committedWeeklyHours(d), prefs.engagement.weekly_capacity_hours)
@@ -164,7 +226,7 @@ export default function PipelinePage() {
       <Board
         stages={stages.map((s) => ({ key: s.key, label: s.label, isClosing: s.isClosing }))}
         cards={cards}
-        cvOptions={cvOptions()}
+        cvOptions={cvChoices}
       />
     </>
   );

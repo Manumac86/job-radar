@@ -1,50 +1,25 @@
 "use client";
 
-import { Ban, Check, Copy, ExternalLink, Send, Star, Undo2, X } from "lucide-react";
+import { Check, Copy, ExternalLink, Send, Star, Undo2, X } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   dismissOffer,
-  hideCompany,
+  unhideCompany,
   markApplied,
   restoreOffer,
   shortlistOffer,
   type ActionResult,
 } from "./actions";
 import { DismissDialog } from "./dismiss-dialog";
+import { SnoozeControl } from "./snooze-control";
+import { ApplyDialog, type CvOption, type DraftRef } from "./apply-dialog";
+import type { ApplyReview } from "@/lib/apply-review";
 import { copyText } from "@/lib/clipboard";
+import { Kbd } from "@/components/kbd";
 
-interface DraftRef {
-  id: number;
-  version: number;
-  message: string;
-  /** CV variant the draft was written for, if any. */
-  cvVariant?: string | null;
-}
-
-export interface CvOption {
-  id: string;
-  name: string;
-}
-
-const NONE = "none";
+export type { CvOption };
 
 export function OfferActions({
   offerId,
@@ -55,6 +30,8 @@ export function OfferActions({
   drafts,
   cvOptions = [],
   recommendedCv = null,
+  review = null,
+  snoozedUntil = null,
 }: {
   offerId: number;
   companyName: string;
@@ -65,20 +42,14 @@ export function OfferActions({
   /** Master CV first, then the variants; empty when the owner has no variants. */
   cvOptions?: CvOption[];
   recommendedCv?: string | null;
+  /** The recruiter view for Mark as applied, when it applies (apply-with-context D2). */
+  review?: ApplyReview | null;
+  /** A display date when the offer is snoozed (redesign D5). */
+  snoozedUntil?: string | null;
 }) {
   const [pending, start] = useTransition();
   const [dismissOpen, setDismissOpen] = useState(false);
   const [appliedOpen, setAppliedOpen] = useState(false);
-  const [draftChoice, setDraftChoice] = useState(drafts[0] ? String(drafts[0].id) : NONE);
-  // Pre-select the CV sent: the chosen draft's variant, else the recommendation, else master.
-  const suggestedCv = (choice: string) => {
-    const fromDraft = drafts.find((d) => String(d.id) === choice)?.cvVariant;
-    const ids = cvOptions.map((o) => o.id);
-    if (fromDraft && ids.includes(fromDraft)) return fromDraft;
-    if (recommendedCv && ids.includes(recommendedCv)) return recommendedCv;
-    return "master";
-  };
-  const [cvChoice, setCvChoice] = useState(() => suggestedCv(draftChoice));
 
   const run = (fn: () => Promise<ActionResult>, after?: () => void) =>
     start(async () => {
@@ -100,15 +71,20 @@ export function OfferActions({
       <Button variant="outline" onClick={copy} disabled={!drafts.length}>
         <Copy aria-hidden /> Copy draft
       </Button>
-      <Button variant="outline" asChild>
-        <a href={sourceUrl} target="_blank" rel="noreferrer noopener">
-          <ExternalLink aria-hidden /> Open offer page
-        </a>
-      </Button>
+      {/* An offer from a hiring post pasted without any link has no page to open. */}
+      {/^https?:\/\//i.test(sourceUrl) ? (
+        <Button variant="outline" asChild>
+          <a href={sourceUrl} target="_blank" rel="noreferrer noopener" data-shortcut="o">
+            <ExternalLink aria-hidden /> Open offer page <Kbd className="ml-0.5">O</Kbd>
+          </a>
+        </Button>
+      ) : null}
       {triage === "shortlisted" || triage === "dismissed" ? (
         <Button
           variant="outline"
           disabled={pending}
+          shortcut={triage === "shortlisted" ? "S" : undefined}
+          data-shortcut={triage === "shortlisted" ? "s" : undefined}
           onClick={() => run(() => restoreOffer(offerId))}
         >
           <Undo2 aria-hidden /> {triage === "dismissed" ? "Restore" : "Back to new"}
@@ -117,24 +93,25 @@ export function OfferActions({
         <Button
           variant="outline"
           disabled={pending}
+          shortcut="S"
+          data-shortcut="s"
           onClick={() => run(() => shortlistOffer(offerId))}
         >
           <Star aria-hidden /> Shortlist
         </Button>
       )}
-      {triage !== "dismissed" ? (
-        <Button variant="outline" disabled={pending} onClick={() => setDismissOpen(true)}>
-          <X aria-hidden /> Dismiss
-        </Button>
+      {triage === "new" || triage === "shortlisted" ? (
+        <SnoozeControl offerId={offerId} snoozedUntil={snoozedUntil} pending={pending} run={run} />
       ) : null}
-      {!hasApplication ? (
+      {triage !== "dismissed" ? (
         <Button
           variant="outline"
           disabled={pending}
-          title={`Hide every offer from ${companyName}`}
-          onClick={() => run(() => hideCompany(offerId))}
+          shortcut="D"
+          data-shortcut="d"
+          onClick={() => setDismissOpen(true)}
         >
-          <Ban aria-hidden /> Hide company
+          <X aria-hidden /> Dismiss
         </Button>
       ) : null}
       {hasApplication ? (
@@ -142,7 +119,12 @@ export function OfferActions({
           <Check aria-hidden /> Applied
         </Button>
       ) : (
-        <Button disabled={pending} onClick={() => setAppliedOpen(true)}>
+        <Button
+          disabled={pending}
+          shortcut="A"
+          data-shortcut="a"
+          onClick={() => setAppliedOpen(true)}
+        >
           <Send aria-hidden /> Mark as applied
         </Button>
       )}
@@ -155,84 +137,41 @@ export function OfferActions({
           canHideCompany={!hasApplication}
           pending={pending}
           onConfirm={(input) =>
-            run(
-              () => dismissOffer(offerId, input),
-              () => setDismissOpen(false),
-            )
+            start(async () => {
+              const r = await dismissOffer(offerId, input);
+              if (!r.ok) return void toast.error(r.error);
+              setDismissOpen(false);
+              // Hiding the company lives inside Dismiss, with Undo (redesign D3).
+              if (input.hideCompany)
+                toast.success(r.message ?? "Dismissed", {
+                  action: {
+                    label: "Undo",
+                    onClick: () => run(() => unhideCompany(offerId)),
+                  },
+                });
+              else toast.success(r.message ?? "Dismissed");
+            })
           }
         />
       ) : null}
 
-      <Dialog open={appliedOpen} onOpenChange={setAppliedOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Mark as applied</DialogTitle>
-            <DialogDescription>
-              Use this after you sent the application yourself on the site. Job Radar never submits
-              anything.
-            </DialogDescription>
-          </DialogHeader>
-          <Label>Draft version you sent</Label>
-          <Select
-            value={draftChoice}
-            onValueChange={(v) => {
-              setDraftChoice(v);
-              setCvChoice(suggestedCv(v));
-            }}
-          >
-            <SelectTrigger aria-label="Draft version you sent">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {drafts.map((d) => (
-                <SelectItem key={d.id} value={String(d.id)}>
-                  Draft v{d.version}
-                </SelectItem>
-              ))}
-              <SelectItem value={NONE}>No draft / wrote my own</SelectItem>
-            </SelectContent>
-          </Select>
-          {cvOptions.length > 1 ? (
-            <>
-              <Label>CV you sent</Label>
-              <Select value={cvChoice} onValueChange={setCvChoice}>
-                <SelectTrigger aria-label="CV you sent">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {cvOptions.map((o) => (
-                    <SelectItem key={o.id} value={o.id}>
-                      {o.name}
-                      {o.id === recommendedCv ? " (recommended)" : ""}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </>
-          ) : null}
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setAppliedOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              disabled={pending}
-              onClick={() =>
-                run(
-                  () =>
-                    markApplied(
-                      offerId,
-                      draftChoice === NONE ? null : Number(draftChoice),
-                      cvOptions.length > 1 ? cvChoice : null,
-                    ),
-                  () => setAppliedOpen(false),
-                )
-              }
-            >
-              Confirm applied
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {appliedOpen ? (
+        <ApplyDialog
+          open
+          onOpenChange={setAppliedOpen}
+          drafts={drafts}
+          cvOptions={cvOptions}
+          recommendedCv={recommendedCv}
+          review={review}
+          pending={pending}
+          onConfirm={(input) =>
+            run(
+              () => markApplied(offerId, input),
+              () => setAppliedOpen(false),
+            )
+          }
+        />
+      ) : null}
     </div>
   );
 }

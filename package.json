@@ -18,6 +18,7 @@
     "check:local": "node scripts/check-local.ts",
     "publish:sync": "node scripts/publish-sync.ts",
     "release:images": "node scripts/release-images.ts",
+    "icons": "node scripts/app-icon.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "verify": "pnpm typecheck:root && pnpm typecheck && pnpm lint:root && pnpm lint && pnpm format:check && pnpm test:root && pnpm test && pnpm test:ui && pnpm check:local",

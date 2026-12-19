@@ -70,8 +70,38 @@ export interface CardData {
   engagement: EngagementData | null;
   canPrepare: boolean;
   prep: PrepData | null;
+  /** Conversations with a human on this application (conversations-and-reposts). */
+  conversations?: {
+    id: number;
+    occurredOn: string;
+    kind: string;
+    note: string | null;
+    personName: string | null;
+    applications: { id: number; title: string }[];
+  }[];
+  /** Other open applications at the same company, offered for linking. */
+  linkable?: { id: number; title: string }[];
+  /** The owner's material for the interview prep sheet (interview-story-bank D5). */
+  interview?: {
+    stories: { title: string; requirement: string; cv_line: string | null }[];
+    stale: boolean;
+    answers: { question: string; answer: string }[];
+    questions: string[];
+  } | null;
   /** CV sent (cv-variants): a variant or the master CV; null when unknown. */
   cv: { id: string; name: string } | null;
+  /** Contact made (apply-with-context D3); null when not recorded. */
+  contact: string | null;
+  /** Why the owner applied despite the recruiter view; null when not asked. */
+  applyReason: string | null;
+  /** No contact, or no CV sent while CV variants exist (apply-with-context D4). */
+  missingDetails: boolean;
+  /** Not in a closing stage. */
+  open: boolean;
+  /** The last three timeline entries, newest first (redesign D8). */
+  recent: { at: string; message: string }[];
+  /** The engagement form is offered for contract work, or from "offer received" on. */
+  showEngagement: boolean;
   /** Emails matched to this application (application-emails), oldest first. */
   emails: EmailView[];
   /** Portal status updates for this application (mygreenhouse-source), newest first. */
@@ -158,6 +188,11 @@ function CardBody({
           <Badge variant="secondary">{card.engagement.weeklyHours} h/wk</Badge>
         ) : null}
         {card.staleNoResponse ? <Badge variant="outline">14 days, no response?</Badge> : null}
+        {card.missingDetails && card.open ? (
+          <Badge variant="outline" data-testid="missing-details">
+            Missing details
+          </Badge>
+        ) : null}
         {card.emails.some((e) => e.status === "suggested") ||
         card.portalUpdates.some((u) => u.state === "suggested") ? (
           <Badge>Update to review</Badge>
@@ -221,7 +256,7 @@ function Column({
       data-testid={`column-${stage.key}`}
       className={cn(
         "-ml-px flex h-full w-64 shrink-0 flex-col border bg-background first:ml-0 transition-colors duration-150",
-        isOver && "relative z-10 border-flashlight bg-accent/60",
+        isOver && "relative z-10 border-link bg-accent/60",
         stage.isClosing && "bg-muted/50",
       )}
     >
@@ -357,7 +392,7 @@ export function Board({
         <DragOverlay dropAnimation={null}>
           {dragging ? (
             <div
-              className={cn(CARD_CLASSES, "cursor-grabbing border-flashlight shadow-lg")}
+              className={cn(CARD_CLASSES, "cursor-grabbing border-link shadow-lg")}
               data-testid="drag-overlay"
             >
               <CardBody

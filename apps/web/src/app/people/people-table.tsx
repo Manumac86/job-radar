@@ -14,6 +14,7 @@ import {
   type PeopleResult,
   type PersonView,
 } from "@/app/offers/[id]/people-actions";
+import { CHANNEL_LABELS, CONTACT_KIND_LABELS } from "@/components/outreach/contact-log";
 import { PersonContacts, roleLine } from "@/components/people/person-contacts";
 import { draftOf, PersonDialog, type PersonDraft } from "@/components/people/person-dialog";
 import { PersonSearch } from "@/components/people/person-search";
@@ -38,6 +39,21 @@ import {
 
 export interface PersonRow extends PersonView {
   offers: { id: number; title: string; companyName: string }[];
+  /** The latest contacts logged with them, newest first (company-people-outreach D3). */
+  log: { id: number; occurredOn: string; kind: string; channel: string }[];
+}
+
+function PersonLog({ person }: { person: PersonRow }) {
+  return person.log.length ? (
+    <ul className="space-y-0.5 text-xs text-muted-foreground" data-testid="person-log">
+      {person.log.map((e) => (
+        <li key={e.id}>
+          <span className="tabular-nums">{e.occurredOn}</span> ·{" "}
+          {CONTACT_KIND_LABELS[e.kind] ?? e.kind} · {CHANNEL_LABELS[e.channel] ?? e.channel}
+        </li>
+      ))}
+    </ul>
+  ) : null;
 }
 
 type Editing = { person: PersonView | null; initial: PersonDraft };
@@ -315,6 +331,7 @@ export function PeopleTable({ rows }: { rows: PersonRow[] }) {
                 ) : null}
                 <PersonContacts person={p} />
                 <PersonOffers person={p} />
+                <PersonLog person={p} />
               </li>
             ))}
           </ol>
@@ -346,6 +363,7 @@ export function PeopleTable({ rows }: { rows: PersonRow[] }) {
                   </TableCell>
                   <TableCell className="whitespace-normal">
                     <PersonOffers person={p} />
+                    <PersonLog person={p} />
                   </TableCell>
                   <TableCell>{actions(p)}</TableCell>
                 </TableRow>

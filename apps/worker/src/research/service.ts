@@ -223,7 +223,12 @@ export class ResearchService {
     const offer = row.offerId ? getOffer(db, row.offerId) : undefined;
     const website = company.website ?? offer?.companyWebsite ?? null;
     const hintHosts = [
-      ...new Set([hostOf(offer?.applyUrl), hostOf(offer?.sourceUrl)].filter((h) => h !== null)),
+      // Never LinkedIn (a hiring post's link) and never an empty host ("about:blank").
+      ...new Set(
+        [hostOf(offer?.applyUrl), hostOf(offer?.sourceUrl)].filter(
+          (h): h is string => !!h && !/(^|\.)(linkedin\.com|lnkd\.in)$/i.test(h),
+        ),
+      ),
     ];
     const reader = this.deps.newReader?.() ?? createPageReader();
     startCompanyResearch(db, rowId, this.now());

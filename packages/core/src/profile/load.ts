@@ -15,6 +15,7 @@ import {
 } from "yaml";
 import { z } from "zod";
 import { formatIssues, preferencesSchema, type Preferences, type Profile } from "./schema";
+import { INTERVIEW_FILE, loadInterview } from "../interview/bank";
 import { loadVariants } from "./variants";
 
 export const PREFERENCES_FILE = "preferences.yaml";
@@ -29,6 +30,10 @@ export type ProfileLoadResult =
       variantsHash: string;
       /** Variant files that were skipped; they do not make the profile invalid. */
       variantErrors: string[];
+      /** The story bank's hash: suggestions go stale when it changes (interview-story-bank D3). */
+      interviewHash: string;
+      /** Interview entries that were skipped; they do not make the profile invalid. */
+      interviewErrors: string[];
     }
   | { ok: false; status: "invalid" | "missing"; errors: string[] };
 
@@ -68,11 +73,20 @@ export function loadProfile(dir: string, now = new Date()): ProfileLoadResult {
   if (!prefs.ok) errors.push(...prefs.errors);
   if (errors.length || !prefs.ok) return { ok: false, status: "invalid", errors };
   const variants = loadVariants(dir);
+  const interview = loadInterview(dir);
   return {
     ok: true,
-    profile: { preferences: prefs.value, cv, variants: variants.variants, loadedAt: now },
+    profile: {
+      preferences: prefs.value,
+      cv,
+      variants: variants.variants,
+      interview: interview.bank,
+      loadedAt: now,
+    },
     variantsHash: variants.hash,
     variantErrors: variants.errors,
+    interviewHash: interview.hash,
+    interviewErrors: interview.errors,
     cvHash: sha(cv),
     preferencesHash: sha(prefsText),
   };
@@ -82,10 +96,23 @@ export function loadProfile(dir: string, now = new Date()): ProfileLoadResult {
 export function ensureProfileFiles(dir: string, seedDir: string): string[] {
   mkdirSync(dir, { recursive: true });
   const copied: string[] = [];
-  for (const file of [PREFERENCES_FILE, CV_FILE, "companies.yaml"]) {
+  // The example stories are the owner's only on a brand-new profile: an existing profile without
+  // an interview file keeps an empty bank (review of A-0062).
+  const fresh = !existsSync(join(/*turbopackIgnore: true*/ dir, CV_FILE));
+  for (const file of [
+    PREFERENCES_FILE,
+    CV_FILE,
+    "companies.yaml",
+    ...(fresh ? [INTERVIEW_FILE] : []),
+  ]) {
     const target = join(/*turbopackIgnore: true*/ dir, file);
     const seed = join(/*turbopackIgnore: true*/ seedDir, file);
-    if (!existsSync(target) && existsSync(seed)) {
+    // Once the companies file has joined the company list it is renamed; the example list is
+    // not copied back (ats-target-companies D2).
+    const imported =
+      file === "companies.yaml" &&
+      existsSync(join(/*turbopackIgnore: true*/ dir, "companies.imported.yaml"));
+    if (!existsSync(target) && existsSync(seed) && !imported) {
       copyFileSync(seed, target);
       copied.push(target);
     }

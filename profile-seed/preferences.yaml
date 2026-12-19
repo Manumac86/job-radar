@@ -3,7 +3,8 @@ owner:
   name: Alex Rivera
   base_location: Lisbon, Portugal
   timezone: Europe/Lisbon
-  work_authorization: [EU]
+  work_authorization: [EU/EEA] # where you have the right to work; anything not listed is no
+  open_to_sponsorship: false # true: offers that sponsor a visa or support relocation are not capped
   languages: [Portuguese (native), English (full professional), Spanish (professional)]
 
 target_roles:
@@ -63,6 +64,10 @@ scoring:
   thresholds: { strong: 80, possible: 60 }
   models: { scoring: haiku, drafting: sonnet }
   daily_caps: { scoring: 300, drafts: 30, research: 10 }
+  # Points taken from offers located only where you have no right to work (0-50).
+  likely_ineligible_penalty: 20
+  # Below this score, "Mark as applied" shows the recruiter's view and asks why (0-100).
+  apply_review_below: 65
 
 # Company research: Claude reads public pages about a company (every fact sourced).
 # Runs on "Research company", on shortlist and, when auto_strong is true, for strong offers.
@@ -78,3 +83,20 @@ notifications:
 # Replies to your applications, read from the mailboxes in Settings → Email accounts.
 mail:
   check_minutes: 15 # how often every mailbox is checked
+
+# What you tell a recruiter about pay: always a range, per scenario (yearly gross, or a day rate
+# for freelance). Fictional example figures; each scenario is optional.
+pay:
+  remote_home: { min: 55000, max: 70000, currency: EUR }
+  uk: { min: 70000, max: 90000, currency: GBP }
+  switzerland: { min: 110000, max: 135000, currency: CHF }
+  freelance_day: { min: 450, max: 600, currency: EUR }
+
+# Facts for the recruiter quick reply; a missing one stays "[TO FILL: …]".
+reply:
+  location: Lisbon, Portugal (UTC+0), remote
+  hours: full time, with 4 hours of overlap with US East
+  start: with four weeks' notice
+  phone: +351 900 000 000
+  call_slots: weekdays 10:00–13:00 Lisbon time
+  linkedin_url: https://www.linkedin.com/in/alex-rivera-example

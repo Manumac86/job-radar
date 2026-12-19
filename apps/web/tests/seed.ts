@@ -1,6 +1,9 @@
 // Seeds an isolated test database for the UI tests (never the real data/ directory).
 import {
+  addTargetCompany,
+  updateCompany,
   addPersonToOffer,
+  addNote,
   addTimelineEvent,
   createApplication,
   createPerson,
@@ -16,11 +19,14 @@ import {
   insertOffer,
   openDatabase,
   recordScore,
+  setScoreStatus,
   setTriage,
   upsertCompany,
   upsertSource,
+  createNotification,
 } from "@job-radar/db";
-import { cpSync, mkdirSync, rmSync } from "node:fs";
+import { DEFAULT_SCORE_WEIGHTS, SCORING_VERSION } from "@job-radar/core";
+import { cpSync, mkdirSync, rmSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
 
 const dataDir = process.env["JOB_RADAR_DATA_DIR"];
@@ -31,6 +37,11 @@ mkdirSync(join(dataDir, "profile"), { recursive: true });
 const seedDir = join(import.meta.dirname, "..", "..", "..", "profile-seed");
 for (const f of ["cv.md", "preferences.yaml", "companies.yaml"])
   cpSync(join(seedDir, f), join(dataDir, "profile", f));
+// A fictional Ashby board whose test-mode roles pass the pre-filter, so a run reaches scoring.
+appendFileSync(
+  join(dataDir, "profile", "companies.yaml"),
+  "\n  - { name: Scored Fictional, ats: ashby, slug: jr-scored-board }\n",
+);
 
 const db = openDatabase();
 upsertSource(db, { id: "ashby", type: "ashby", name: "Ashby job boards", enabled: true });
@@ -114,8 +125,30 @@ offers.forEach(([title, company, score, cls, engagement, source], i) => {
     engagementFit: 80,
     scoreClass: cls,
     rationale: `Seeded rationale for ${title}.`,
+    // Sourced reasons on one offer (cited-generated-text, offer-detail.spec.ts); the others show
+    // their rationale alone, as scores before version 4 do.
+    ...(title === "Contract AI Engineer"
+      ? {
+          reasons: [
+            {
+              text: "The offer asks for agentic RAG in TypeScript.",
+              source: "offer" as const,
+              quote: "Agentic RAG, TypeScript and Next.js",
+            },
+            {
+              text: "Your CV shows LLM integration work.",
+              source: "cv" as const,
+              quote: "RAG, LLM integration, evaluations",
+            },
+            { text: "The team size is not stated.", source: "offer" as const, quote: null },
+          ],
+        }
+      : {}),
     redFlags: [],
     serviceLines: ["agentic-rag"],
+    scoringVersion: SCORING_VERSION,
+    eligibility: "eligible",
+    market: "rest_of_europe",
     model: "seed",
   });
   if (i === 1) createApplication(db, { offerId: offer.id });
@@ -132,10 +165,241 @@ offers.forEach(([title, company, score, cls, engagement, source], i) => {
         reasoning: "Within your target.",
       },
       verifyBeforeSending: ["Placeholder to fill: [portfolio link]"],
+      claims: [
+        {
+          claim: "Led the frontend of an agentic RAG platform",
+          cv_line: "RAG, LLM integration, evaluations",
+        },
+        { claim: "Managed a team of 25", cv_line: null },
+      ],
       model: "seed",
     });
   }
 });
+// Work eligibility (work-eligibility.spec.ts): one fictional offer per status, and one scored
+// before eligibility existed (version 1), which the "Rescore for eligibility" test rescores.
+const eligibilityOffers = [
+  {
+    title: "UK Platform Engineer",
+    company: "Albion Fictional",
+    score: 30,
+    cls: "weak",
+    sentence: "You must have the right to work in the UK.",
+    eligibility: "not_eligible",
+    capReason: "right_to_work",
+    redFlags: ["UK right to work required"],
+    market: "uk",
+    penalty: 0,
+  },
+  {
+    title: "Relocation Staff Engineer",
+    company: "Harbor Fictional",
+    score: 72,
+    cls: "possible",
+    sentence: "Visa sponsorship available for this role.",
+    eligibility: "sponsorship_available",
+    capReason: null,
+    redFlags: [],
+    market: "uk",
+    penalty: 0,
+  },
+  {
+    title: "Bay Area Product Engineer",
+    company: "Golden Fictional",
+    score: 58,
+    cls: "weak",
+    sentence: "Our team works from San Francisco, CA.",
+    eligibility: "likely_not_eligible",
+    capReason: null,
+    redFlags: ["Likely US/Canada only"],
+    market: "us_canada",
+    penalty: 20,
+  },
+  {
+    title: "Legacy Scored Engineer",
+    company: "Oldcorp Fictional",
+    score: 45,
+    cls: "weak",
+    sentence: "Remote role.",
+    eligibility: null,
+    capReason: null,
+    redFlags: [],
+    market: null,
+    penalty: 0,
+  },
+] as const;
+eligibilityOffers.forEach((e, i) => {
+  const c = upsertCompany(db, { name: e.company, normalizedName: e.company.toLowerCase() });
+  const offer = insertOffer(db, {
+    sourceId: "ashby",
+    externalId: `seed-eligibility-${i}`,
+    sourceUrl: `https://jobs.example.invalid/eligibility-${i}`,
+    title: e.title,
+    normalizedTitle: e.title.toLowerCase(),
+    companyId: c.id,
+    companyName: e.company,
+    remotePolicy: "remote",
+    engagementType: "full-time",
+    description: `${e.title} at ${e.company}. ${e.sentence} TypeScript and React.`,
+  });
+  recordScore(db, {
+    offerId: offer.id,
+    overall: e.score,
+    modelOverall: e.score + e.penalty,
+    skillsFit: 70,
+    seniorityFit: 70,
+    rateFit: 50,
+    locationFit: 40,
+    engagementFit: 80,
+    scoreClass: e.cls,
+    rationale: `Seeded rationale for ${e.title}.`,
+    redFlags: [...e.redFlags],
+    serviceLines: [],
+    ...(e.eligibility
+      ? {
+          scoringVersion: SCORING_VERSION,
+          eligibility: e.eligibility,
+          eligibilityEvidence: [e.sentence],
+          market: e.market,
+          capReason: e.capReason,
+          eligibilityPenalty: e.penalty,
+        }
+      : {}),
+    model: "seed",
+  });
+});
+
+// Apply gate (apply-gate.spec.ts): a low score with a missing must-have, marked as applied
+// there with a reason.
+{
+  const c = upsertCompany(db, { name: "Wagerline", normalizedName: "wagerline" });
+  const offer = insertOffer(db, {
+    sourceId: "ashby",
+    externalId: "seed-apply-gate",
+    sourceUrl: "https://jobs.example.invalid/apply-gate",
+    title: "Long Shot Engineer",
+    normalizedTitle: "long shot engineer",
+    companyId: c.id,
+    companyName: "Wagerline",
+    remotePolicy: "remote",
+    engagementType: "full-time",
+    description: "Go services. Rust in production required.",
+  });
+  recordScore(db, {
+    offerId: offer.id,
+    overall: 55,
+    modelOverall: 55,
+    skillsFit: 55,
+    seniorityFit: 60,
+    rateFit: 80,
+    locationFit: 80,
+    engagementFit: 80,
+    criticalRequirements: [
+      { requirement: "Rust in production", status: "missing", evidence: null },
+      { requirement: "Go services", status: "partial", evidence: null },
+    ],
+    criticalCoverage: 25,
+    scoreClass: "weak",
+    rationale: "Seeded rationale for Long Shot Engineer.",
+    redFlags: [],
+    serviceLines: [],
+    scoringVersion: SCORING_VERSION,
+    eligibility: "eligible",
+    market: "rest_of_europe",
+    model: "seed",
+  });
+}
+
+// Recruiter lens (recruiter-lens.spec.ts): a version-3 score with must-haves, recomputed when
+// the weights change. Sub-scores 80, coverage 50: (25 × 50 + 75 × 80) ÷ 100 = 73.
+{
+  const c = upsertCompany(db, { name: "Keel Fictional", normalizedName: "keel fictional" });
+  const offer = insertOffer(db, {
+    sourceId: "ashby",
+    externalId: "seed-recruiter-lens",
+    sourceUrl: "https://jobs.example.invalid/recruiter-lens",
+    title: "Weighted Platform Engineer",
+    normalizedTitle: "weighted platform engineer",
+    companyId: c.id,
+    companyName: "Keel Fictional",
+    remotePolicy: "remote",
+    engagementType: "full-time",
+    description: "TypeScript platform work. Kubernetes in production required.",
+  });
+  recordScore(db, {
+    offerId: offer.id,
+    overall: 73,
+    modelOverall: 85,
+    skillsFit: 80,
+    seniorityFit: 80,
+    rateFit: 80,
+    locationFit: 80,
+    engagementFit: 80,
+    transferableFit: 80,
+    domainFit: 80,
+    criticalRequirements: [
+      { requirement: "TypeScript", status: "met", evidence: "TypeScript" },
+      { requirement: "Kubernetes in production", status: "missing", evidence: null },
+    ],
+    criticalCoverage: 50,
+    weights: DEFAULT_SCORE_WEIGHTS,
+    scoreClass: "possible",
+    rationale: "Seeded rationale for Weighted Platform Engineer.",
+    redFlags: ["Missing: Kubernetes in production"],
+    // One variant gap repeats the missing must-have, the other is new (recruiter-lens.spec.ts).
+    cvGaps: ["Kubernetes", "Terraform"],
+    serviceLines: [],
+    scoringVersion: SCORING_VERSION,
+    eligibility: "eligible",
+    market: "rest_of_europe",
+    model: "seed",
+  });
+}
+
+{
+  const c = upsertCompany(db, { name: "Steady Fictional", normalizedName: "steady fictional" });
+  const offer = insertOffer(db, {
+    sourceId: "ashby",
+    externalId: "seed-recruiter-lens-met",
+    sourceUrl: "https://jobs.example.invalid/recruiter-lens-met",
+    title: "Complete Match Engineer",
+    normalizedTitle: "complete match engineer",
+    companyId: c.id,
+    companyName: "Steady Fictional",
+    remotePolicy: "remote",
+    engagementType: "full-time",
+    description: "TypeScript and React.",
+  });
+  recordScore(db, {
+    offerId: offer.id,
+    overall: 85,
+    modelOverall: 85,
+    skillsFit: 80,
+    seniorityFit: 80,
+    rateFit: 80,
+    locationFit: 80,
+    engagementFit: 80,
+    transferableFit: 80,
+    domainFit: 80,
+    criticalRequirements: [
+      { requirement: "TypeScript", status: "met", evidence: "TypeScript" },
+      { requirement: "React", status: "met", evidence: "React" },
+    ],
+    criticalCoverage: 100,
+    weights: DEFAULT_SCORE_WEIGHTS,
+    scoreClass: "strong",
+    rationale: "Seeded rationale for Complete Match Engineer.",
+    redFlags: [],
+    serviceLines: [],
+    scoringVersion: SCORING_VERSION,
+    eligibility: "eligible",
+    market: "rest_of_europe",
+    model: "seed",
+  });
+  // Added from Claude Desktop through the MCP server (mcp.spec.ts).
+  addNote(db, offer.id, "Strong match for the platform team.", "claude-desktop");
+}
+
 // Replies for mail.spec.ts (application-emails): two applications at one fictional company,
 // one already moved by an email (with Undo) and one suggestion that could be either.
 const adatum = upsertCompany(db, {
@@ -398,6 +662,122 @@ addPersonToOffer(
 );
 addPersonToOffer(db, wingtipQa!.id, person("P. Kim", { email: "pat@wingtip.example" }));
 addPersonToOffer(db, wingtipFrontend!.id, person("Lou Gray", { role: "Engineer" }));
+
+// Target companies (target-companies, companies.spec.ts): the planned 60, split by market,
+// with no offers; one UK company gives no sponsorship.
+const markets = [
+  ...Array<"remote_home">(30).fill("remote_home"),
+  ...Array<"uk">(20).fill("uk"),
+  ...Array<"switzerland">(10).fill("switzerland"),
+];
+markets.forEach((market, i) => {
+  const name = `Aimco ${String(i + 1).padStart(2, "0")}`;
+  const { company } = addTargetCompany(db, { name, normalizedName: name.toLowerCase(), market });
+  if (i === 30)
+    updateCompany(db, company.id, { sponsorship: "no", fit: 4, fitReason: "Strong product" });
+});
+
+// Reposts (conversations-and-reposts): one role posted twice, 20 days apart, under new ids.
+{
+  const c = upsertCompany(db, {
+    name: "Repostline Fictional",
+    normalizedName: "repostline fictional",
+  });
+  [
+    ["Senior Frontend Engineer (React)", 25],
+    ["Senior Frontend Engineer", 5],
+  ].forEach(([title, daysAgo], i) => {
+    const o = insertOffer(db, {
+      sourceId: "ashby",
+      externalId: `repostline-${i}`,
+      sourceUrl: `https://jobs.example.invalid/repostline/${i}`,
+      title: title as string,
+      normalizedTitle: (title as string).toLowerCase(),
+      companyId: c.id,
+      companyName: "Repostline Fictional",
+      remotePolicy: "remote",
+      engagementType: "full-time",
+      description: "Frontend work in React and TypeScript.",
+    });
+    db.$client
+      .prepare("update offers set first_seen_at = ? where id = ?")
+      .run(Date.now() - (daysAgo as number) * 86_400_000, o.id);
+  });
+}
+
+// A failed rescore (rescore.spec.ts, A-0075): the offer keeps its earlier score, and the
+// latest scoring of it failed. Weak and in a fictional company, so no other spec counts it.
+{
+  const c = upsertCompany(db, {
+    name: "Faultline Fictional",
+    normalizedName: "faultline fictional",
+  });
+  const offer = insertOffer(db, {
+    sourceId: "ashby",
+    externalId: "seed-rescore-failed",
+    sourceUrl: "https://jobs.example.invalid/rescore-failed",
+    title: "Rescore Failed Engineer",
+    normalizedTitle: "rescore failed engineer",
+    companyId: c.id,
+    companyName: "Faultline Fictional",
+    remotePolicy: "remote",
+    engagementType: "full-time",
+    description: "Rescore Failed Engineer at Faultline Fictional. TypeScript services.",
+  });
+  recordScore(db, {
+    offerId: offer.id,
+    overall: 52,
+    modelOverall: 52,
+    skillsFit: 55,
+    seniorityFit: 55,
+    rateFit: 50,
+    locationFit: 80,
+    engagementFit: 80,
+    scoreClass: "weak",
+    rationale: "Seeded rationale for Rescore Failed Engineer.",
+    redFlags: [],
+    serviceLines: [],
+    scoringVersion: SCORING_VERSION,
+    eligibility: "eligible",
+    market: "rest_of_europe",
+    model: "seed",
+  });
+  setScoreStatus(
+    db,
+    offer.id,
+    "scoring_failed",
+    // Ends with its own period, as real errors often do: the note shows exactly one.
+    "the model's answer did not match the score format.",
+  );
+}
+// Its only scoring failed: no score to keep, so the page says "Scoring failed" instead.
+{
+  const c = upsertCompany(db, {
+    name: "Faultline Fictional",
+    normalizedName: "faultline fictional",
+  });
+  const offer = insertOffer(db, {
+    sourceId: "ashby",
+    externalId: "seed-never-scored-failed",
+    sourceUrl: "https://jobs.example.invalid/never-scored-failed",
+    title: "Never Scored Engineer",
+    normalizedTitle: "never scored engineer",
+    companyId: c.id,
+    companyName: "Faultline Fictional",
+    remotePolicy: "remote",
+    engagementType: "full-time",
+    description: "Never Scored Engineer at Faultline Fictional. TypeScript services.",
+  });
+  setScoreStatus(db, offer.id, "scoring_failed", "Claude Code timed out");
+}
+
+// fresh-offer-alert 1.3: one fictional fresh-offer alert for the notification center.
+createNotification(db, {
+  kind: "fresh_offer",
+  title: "Fresh offer 72: Applied AI Engineer at Contoso Fictional",
+  body: "Score 72 · 80 EUR per hour · Posted 20 h ago\nGood fit for evaluation work.",
+  dedupeKey: "fresh_offer:seed",
+});
 
 db.$client.close();
 console.log(`Seeded UI test data in ${dataDir}`);

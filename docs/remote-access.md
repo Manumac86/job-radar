@@ -52,10 +52,32 @@ It must say `(tailnet only)` and show one proxy, to `http://127.0.0.1:3300` (or 
 ## Open it on the phone
 
 With Tailscale connected on the phone, open `https://my-mac.tailnet-name.ts.net` in the
-browser. To keep it one tap away, use Share → **Add to Home Screen**.
+browser. To keep it one tap away, add it to the home screen (next section).
 
 Always use that `https://` address. Copy buttons need a secure page, and the Mac's Tailscale IP
 address (`100.x.y.z`) does not answer at all, because Job Radar only listens on `127.0.0.1`.
+
+## Add to Home Screen
+
+1. In Safari on the iPhone, open `https://my-mac.tailnet-name.ts.net`. Any page will do.
+2. Tap Share → **Add to Home Screen**. The sheet shows the Job Radar icon and the name "Job Radar".
+   If the sheet shows **Open as Web App**, leave it on. Then tap **Add**.
+
+If you added Job Radar before this icon existed, your shortcut keeps the old page screenshot. iOS fixes a
+shortcut's icon when you add it, so delete the old shortcut first, then add it again.
+
+Opened from the icon, Job Radar starts on Today at the same address, as an app without
+Safari's address bar. A few things work differently there:
+
+- Links to other sites, such as **Open offer page**, open in a browser sheet on top of Job Radar.
+  Close the sheet to come back.
+- Links in Telegram messages open in Safari, not in the home-screen app, because iOS sends no
+  links to web apps. Both show the same Job Radar.
+- The home-screen app keeps its own settings in the browser, such as the light or dark theme.
+  Both start from the phone's theme.
+
+Job Radar installs no service worker and keeps no copy of your data on the phone. With the Mac off
+or Tailscale disconnected, the icon opens a page that cannot load.
 
 ## Open Telegram links on the phone
 

@@ -103,7 +103,7 @@ export function IngestChart({
             />
             <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={32} />
             <ChartTooltip cursor={{ fillOpacity: 0.06 }} content={<ChartTooltipContent />} />
-            <ChartLegend content={<ChartLegendContent />} />
+            <ChartLegend content={<ChartLegendContent className="flex-wrap gap-x-4 gap-y-1" />} />
             {keys.map((k, i) => (
               <Bar
                 key={k}

@@ -9,7 +9,18 @@
     "./people": "./src/offers/people.ts",
     "./time": "./src/time.ts",
     "./pipeline": "./src/pipeline.ts",
-    "./profile": "./src/profile/index.ts"
+    "./places": "./src/scoring/places.ts",
+    "./eligibility": "./src/scoring/eligibility.ts",
+    "./recruiter": "./src/scoring/recruiter.ts",
+    "./apply-review": "./src/scoring/apply-review.ts",
+    "./version": "./src/scoring/version.ts",
+    "./profile": "./src/profile/index.ts",
+    "./reasons": "./src/scoring/reasons.ts",
+    "./companies": "./src/companies/index.ts",
+    "./outreach": "./src/outreach/index.ts",
+    "./weekly": "./src/weekly.ts",
+    "./interview": "./src/interview/index.ts",
+    "./reply": "./src/reply/quick.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

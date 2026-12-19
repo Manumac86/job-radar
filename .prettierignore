@@ -16,3 +16,6 @@ apps/desktop/build/
 
 # Impeccable working files (runtime state, comps, captures)
 **/.impeccable/
+
+# Local tool caches
+.atl/

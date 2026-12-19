@@ -1,9 +1,9 @@
 import "server-only";
 import {
-  MASTER_CV_ID,
+  cvChoices,
+  cvSentChoice,
   isExampleCv,
   loadProfile,
-  loadVariants,
   type Preferences,
 } from "@job-radar/core/profile";
 import { dataDir } from "@job-radar/db";
@@ -45,17 +45,12 @@ export function withoutSources(p: Preferences): PreferenceValues {
 
 /** The CV choices for "CV sent": master first, then the variants; empty without variants. */
 export function cvOptions(): { id: string; name: string }[] {
-  const { variants } = loadVariants(profileDir());
-  if (!variants.length) return [];
-  return [
-    { id: MASTER_CV_ID, name: "Master CV" },
-    ...variants.map((v) => ({ id: v.id, name: v.name })),
-  ];
+  return cvChoices(profileDir());
 }
 
 /** Resolves a CV id ("master" or a variant) to what an application records, or null. */
 export function cvSentFor(id: string): { id: string; name: string } | null {
-  return cvOptions().find((o) => o.id === id) ?? null;
+  return cvSentChoice(profileDir(), id);
 }
 
 /** Display name of a CV variant id, falling back to the id when it was deleted. */

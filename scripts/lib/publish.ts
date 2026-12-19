@@ -15,6 +15,9 @@ export const PUBLIC_URL = /github\.com[:/]Manumac86\/job-radar(\.git)?$/i;
 export const TERMS_FILE = join("secrets", "private-terms.txt");
 
 /** Paths that must never be published, whatever their content. */
+/** Files whose licence forbids publishing them (redesign D7: Switzer, ITF Free Font License). */
+const NO_REDISTRIBUTION: RegExp[] = [/switzer[^/]*\.(woff2?|ttf|otf)$/i];
+
 const SECRET_PATHS: RegExp[] = [
   /(^|\/)secrets\//,
   /(^|\/)data\//,
@@ -106,6 +109,10 @@ export function scanTree(cwd: string, treeish: string, terms: string[]): string[
   const paths = git(cwd, ["ls-tree", "-r", "--name-only", treeish]).split("\n").filter(Boolean);
   for (const p of paths)
     if (SECRET_PATHS.some((re) => re.test(p))) problems.push(`${p}: secret or data path`);
+  // Switzer's licence forbids redistribution: it is only ever read from a git-ignored folder.
+  for (const p of paths)
+    if (NO_REDISTRIBUTION.some((re) => re.test(p)))
+      problems.push(`${p}: font that may not be redistributed`);
   for (const term of terms) {
     let out: string;
     try {

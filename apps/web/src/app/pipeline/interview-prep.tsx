@@ -177,10 +177,41 @@ export function InterviewPrepSection({ card }: { card: CardData }) {
               </>
             ))}
           />
-          <List title="Questions to ask" items={prep.plan.questions_to_ask} />
+          <List title="Suggested for this offer" items={prep.plan.questions_to_ask} />
           <List title="Checklist" items={prep.plan.checklist} />
         </div>
       )}
+      {card.interview ? <OwnerMaterial data={card.interview} /> : null}
     </section>
+  );
+}
+
+/** The owner's own stories, answers and questions, unchanged (interview-story-bank D5). */
+function OwnerMaterial({ data }: { data: NonNullable<CardData["interview"]> }) {
+  return (
+    <div className="space-y-4 rounded-md border p-3" data-testid="prep-owner-material">
+      <List
+        title={`Your stories for this offer${data.stale ? " (out of date)" : ""}`}
+        items={data.stories.map((s) => (
+          <>
+            <span className="font-medium">{s.title}</span>
+            <span className="text-muted-foreground"> — {s.requirement}</span>
+            {s.cv_line ? (
+              <span className="block text-xs text-muted-foreground">CV: {s.cv_line}</span>
+            ) : null}
+          </>
+        ))}
+      />
+      <List
+        title="Your career answers"
+        items={data.answers.map((a) => (
+          <>
+            <span className="font-medium">{a.question}</span>
+            <span className="block text-muted-foreground">{a.answer}</span>
+          </>
+        ))}
+      />
+      <List title="Your questions" items={data.questions} />
+    </div>
   );
 }

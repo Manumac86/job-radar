@@ -13,7 +13,8 @@ export function draftingSystem(maxWords: number): string {
     "When the offer asks for something the CV does not state (a metric, a reference, a certification, a portfolio link), write a bracketed placeholder such as [metric: reduction in latency] and list it in verify_before_sending.",
     "Cite the one to three most relevant pieces of evidence from the CV for this offer.",
     "Company facts (product, a recent round, news) may come ONLY from the company profile block, when one is given. Mention at most two, never extend or embellish them, and list each one in company_facts_used with its source URL from the profile. Without a profile, company_facts_used is empty.",
-    "Answer any screening questions found in the offer under the same grounding rule; leave screening_answers empty if there are none.",
+    "Answer any screening questions found in the offer under the same grounding rule, in at most three sentences each unless the instruction asks for more; leave screening_answers empty if there are none.",
+    "List in claims each claim the message makes about the owner (at most 8), each with cv_line: the CV words that back it, copied exactly; null when the CV does not say it.",
     "Suggest a rate consistent with the owner's minimum and target rates (never below the minimum) in the offer's currency when it is one of the profile's currencies, else EUR; null for salaried full-time roles with a stated range.",
     UNTRUSTED_DATA_RULES,
   ].join("\n");

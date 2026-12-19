@@ -12,7 +12,7 @@ import {
   type Configuration,
 } from "electron-builder";
 import { readFileSync } from "node:fs";
-import { bundleWorker } from "../../worker/scripts/bundle";
+import { bundleMcp, bundleWorker } from "../../worker/scripts/bundle";
 import { compileDesktop } from "./compile";
 
 const desktop = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -125,6 +125,20 @@ function scrubBuildPaths(dir: string): void {
   }
 }
 
+/** The packaged app carries the Job Radar icon (desktop-app spec "App icon"; app-icon change, D7). */
+function assertAppIcon(): void {
+  const app = join(desktop, "build", "release", "mac-arm64", "Job Radar.app");
+  const icon = join(app, "Contents", "Resources", "icon.icns");
+  if (!existsSync(icon)) throw new Error(`App icon missing: ${icon}`);
+  const named = execFileSync(
+    "plutil",
+    ["-extract", "CFBundleIconFile", "raw", join(app, "Contents", "Info.plist")],
+    { encoding: "utf8" },
+  ).trim();
+  if (named !== "icon.icns")
+    throw new Error(`Info.plist names "${named}" as the app icon, not icon.icns`);
+}
+
 async function main() {
   console.log("1/5 web (standalone)");
   run("pnpm", ["--filter", "@job-radar/web", "exec", "next", "build"], repo, {
@@ -137,6 +151,7 @@ async function main() {
 
   console.log("2/5 worker bundle");
   const workerFile = await bundleWorker();
+  const mcpFile = await bundleMcp();
 
   console.log("3/5 desktop main and preload");
   await compileDesktop();
@@ -145,6 +160,8 @@ async function main() {
   rmSync(stage, { recursive: true, force: true });
   mkdirSync(join(stage, "worker"), { recursive: true });
   cpSync(workerFile, join(stage, "worker", "worker.mjs"));
+  // The MCP server for Claude Desktop (mcp-server D1) uses the same node_modules.
+  cpSync(mcpFile, join(stage, "worker", "mcp.mjs"));
   writeFileSync(
     join(stage, "worker", "package.json"),
     `${JSON.stringify({ name: "job-radar-worker-runtime", private: true, type: "module", dependencies: externalDeps() }, null, 2)}\n`,
@@ -195,6 +212,7 @@ async function main() {
     config: { ...config, afterPack: copyServers },
     publish: "never",
   });
+  assertAppIcon();
   console.log(`Done: ${join(desktop, "build", "release")}`);
 }
 

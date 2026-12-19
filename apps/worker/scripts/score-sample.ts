@@ -1,4 +1,5 @@
 // pnpm score:sample <source-type> [n] — live: ingest a source into a temp DB and score n offers.
+import { normalizeRedFlags } from "@job-radar/core";
 import { LlmBudget, MemoryUsageStore, createClaudeCodeClient } from "@job-radar/core";
 import {
   dataDir,
@@ -48,7 +49,13 @@ for (const id of ids) {
     console.log(
       `  service lines: ${s.serviceLines.join(", ") || "-"}; leadership: ${s.isLeadership}`,
     );
-    console.log(`  red flags: ${s.redFlags.join("; ") || "-"}`);
+    console.log(
+      `  red flags: ${
+        normalizeRedFlags(s.redFlags)
+          .map((f) => f.text)
+          .join("; ") || "-"
+      }`,
+    );
     console.log(`  rationale: ${s.rationale}`);
   }
 }

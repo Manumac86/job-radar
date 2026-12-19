@@ -28,7 +28,7 @@ import {
   listStages,
   openOfferIds,
 } from "../src/index";
-import { memoryDb, seedOffer, seedSource } from "./helpers";
+import { memoryDb, seedOffer, seedOfferSql, seedSource } from "./helpers";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -294,7 +294,7 @@ describe("cv-variants migration", () => {
     migrate(first, { migrationsFolder: old });
     expect(columns(first, "scores")).not.toContain("recommended_cv");
     seedSource(first);
-    const offer = seedOffer(first);
+    const offer = seedOfferSql(first);
     first.$client
       .prepare(
         `insert into scores (offer_id, overall, model_overall, skills_fit, seniority_fit, rate_fit,

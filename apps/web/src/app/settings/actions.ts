@@ -63,7 +63,8 @@ const changeSchema = z.union([
 function affectsScoring(path: (string | number)[]): boolean {
   const [top, second] = path.map(String);
   if (top === "notifications" || top === "research") return false;
-  return !(top === "scoring" && second === "daily_caps");
+  // The apply review level only changes the Mark as applied dialog (apply-with-context D2).
+  return !(top === "scoring" && (second === "daily_caps" || second === "apply_review_below"));
 }
 
 export type PreferencesSaveResult =
@@ -175,6 +176,26 @@ export async function rescoreOpenOffers(): Promise<ActionResult> {
   revalidatePath("/settings");
   revalidatePath("/offers");
   return { ok: true, message: `${r.data.queued} open offers queued for rescoring` };
+}
+
+/**
+ * "Rescore for eligibility" (work-eligibility D6): offers scored before the current scoring
+ * version, applied ones first. The worker keeps within the daily cap and sends no alerts.
+ */
+export async function rescoreForEligibility(): Promise<ActionResult> {
+  const r = await workerFetch<{ queued: number; applied: number; open: number }>(
+    "/scoring/backfill",
+    { method: "POST" },
+  );
+  if (!r.ok) return { ok: false, error: r.error };
+  revalidatePath("/settings");
+  revalidatePath("/offers");
+  const { queued, applied, open } = r.data;
+  if (!queued) return { ok: true, message: "Every offer already has an eligibility check" };
+  return {
+    ok: true,
+    message: `${queued} ${queued === 1 ? "offer" : "offers"} queued for an eligibility check: ${applied} with an application first, then ${open} open. Within today's scoring cap; the rest continues tomorrow, with no alerts.`,
+  };
 }
 
 const emailSchema = z.object({

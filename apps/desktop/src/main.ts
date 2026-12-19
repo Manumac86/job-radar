@@ -33,7 +33,7 @@ import { appPaths, ensureDirs, loadConfig, saveConfig, type DesktopConfig } from
 import { checkPorts } from "./ports";
 import { devLayout, helperExecutable, packagedLayout, processSpecs, type Layout } from "./runtime";
 import { Supervisor } from "./supervisor";
-import { decideNavigation } from "./url-policy";
+import { decideNavigation, allowPermission } from "./url-policy";
 
 const here = import.meta.dirname;
 const assets = app.isPackaged ? join(process.resourcesPath, "assets") : join(here, "..", "assets");
@@ -387,9 +387,14 @@ if (!app.requestSingleInstanceLock()) {
       const actual = app.getLoginItemSettings().openAtLogin;
       if (actual !== config.launchAtLogin) config = saveConfig(paths, { launchAtLogin: actual });
     }
-    // Deny camera, microphone, location, notifications and every other permission.
-    session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
-    session.defaultSession.setPermissionCheckHandler(() => false);
+    // Deny camera, microphone, location, notifications and every other permission; the app's own
+    // pages may only write text to the clipboard, for the "Copy" buttons.
+    session.defaultSession.setPermissionRequestHandler((wc, perm, cb) =>
+      cb(allowPermission(perm, wc.getURL(), config.webPort)),
+    );
+    session.defaultSession.setPermissionCheckHandler((_wc, perm, origin) =>
+      allowPermission(perm, origin, config.webPort),
+    );
     session.defaultSession.setSpellCheckerEnabled(false);
     registerBridge();
     tray = new Tray(icon("ok"));

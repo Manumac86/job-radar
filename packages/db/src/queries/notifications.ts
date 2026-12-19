@@ -44,6 +44,15 @@ export function createNotification(
   return { notification: existing, created: false };
 }
 
+/** True when a notification with this dedupe key was already stored. */
+export function hasNotification(db: Db, dedupeKey: string): boolean {
+  return !!db
+    .select({ id: notifications.id })
+    .from(notifications)
+    .where(eq(notifications.dedupeKey, dedupeKey))
+    .get();
+}
+
 export function listNotifications(db: Db, opts: { unreadOnly?: boolean; limit?: number } = {}) {
   return db
     .select()

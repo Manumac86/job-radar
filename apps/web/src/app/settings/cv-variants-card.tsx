@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { ActionResult } from "./actions";
+import { CvCheckPanel, type CvCheckView } from "./cv-check-panel";
 import { deleteCvVariant, refreshCvRecommendations, saveCvVariant } from "./cv-variants-actions";
 
 export interface CvVariantView {
@@ -34,12 +35,15 @@ export function CvVariantsCard({
   variants,
   errors,
   staleCount,
+  checks = {},
 }: {
   variants: CvVariantView[];
   /** Variant files that were skipped (bad header, empty, too long…). */
   errors: string[];
   /** Shortlisted offers whose recommendation used other variants. */
   staleCount: number;
+  /** The last check of each variant, by id (cv-checks). */
+  checks?: Record<string, CvCheckView>;
 }) {
   const [editing, setEditing] = useState<CvVariantView | null>(null);
   const [deleting, setDeleting] = useState<CvVariantView | null>(null);
@@ -90,35 +94,38 @@ export function CvVariantsCard({
         ) : (
           <ul className="divide-y rounded-md border">
             {variants.map((v) => (
-              <li key={v.id} className="flex items-start justify-between gap-3 p-3">
-                <div className="min-w-0">
-                  <p className="font-medium">{v.name}</p>
-                  <p className="text-sm text-muted-foreground">For: {v.useFor}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {v.text.length.toLocaleString("en")} characters · cvs/{v.id}.md
-                  </p>
+              <li key={v.id} className="space-y-2 p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-medium">{v.name}</p>
+                    <p className="text-sm text-muted-foreground">For: {v.useFor}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {v.text.length.toLocaleString("en")} characters · cvs/{v.id}.md
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 gap-1">
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      aria-label={`Edit ${v.name}`}
+                      onClick={() => {
+                        setFormErrors([]);
+                        setEditing(v);
+                      }}
+                    >
+                      <Pencil aria-hidden />
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      aria-label={`Delete ${v.name}`}
+                      onClick={() => setDeleting(v)}
+                    >
+                      <Trash2 aria-hidden />
+                    </Button>
+                  </div>
                 </div>
-                <div className="flex shrink-0 gap-1">
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    aria-label={`Edit ${v.name}`}
-                    onClick={() => {
-                      setFormErrors([]);
-                      setEditing(v);
-                    }}
-                  >
-                    <Pencil aria-hidden />
-                  </Button>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    aria-label={`Delete ${v.name}`}
-                    onClick={() => setDeleting(v)}
-                  >
-                    <Trash2 aria-hidden />
-                  </Button>
-                </div>
+                <CvCheckPanel documentId={v.id} name={v.name} check={checks[v.id] ?? null} />
               </li>
             ))}
           </ul>

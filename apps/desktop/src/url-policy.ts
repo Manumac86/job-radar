@@ -35,3 +35,16 @@ export function decideNavigation(
   if (isAppUrl(raw, webPort, loadingFile)) return "allow";
   return isExternalAllowed(raw) ? "external" : "deny";
 }
+
+/**
+ * Browser permissions the window may use: only writing text to the clipboard ("Copy" buttons),
+ * and only from the app's own pages. Camera, microphone, location, notifications, reading the
+ * clipboard and every other permission stay denied.
+ */
+export function allowPermission(
+  permission: string,
+  requestingUrl: string,
+  webPort: number,
+): boolean {
+  return permission === "clipboard-sanitized-write" && isAppUrl(requestingUrl, webPort);
+}

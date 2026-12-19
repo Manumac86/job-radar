@@ -51,7 +51,7 @@ export function applicationTimeline(db: Db, applicationId: number) {
  * A note on any offer, applied or not (application-pipeline "Timeline"; offer-notes-and-people
  * D1). It carries the application id when there is one, so it shows on both timelines.
  */
-export function addNote(db: Db, offerId: number, text: string) {
+export function addNote(db: Db, offerId: number, text: string, via?: string) {
   const message = text.trim();
   if (!message) throw new Error("A note needs some text");
   if (!db.select({ id: offers.id }).from(offers).where(eq(offers.id, offerId)).get())
@@ -61,5 +61,11 @@ export function addNote(db: Db, offerId: number, text: string) {
     .from(applications)
     .where(eq(applications.offerId, offerId))
     .get();
-  return addTimelineEvent(db, { offerId, applicationId: app?.id ?? null, kind: "note", message });
+  return addTimelineEvent(db, {
+    offerId,
+    applicationId: app?.id ?? null,
+    kind: "note",
+    message,
+    ...(via ? { data: { via } } : {}),
+  });
 }

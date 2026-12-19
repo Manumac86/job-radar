@@ -42,7 +42,19 @@ export async function bundleWorker(outfile = join(root, "dist", "worker.mjs")): 
   return outfile;
 }
 
+/** The MCP server for Claude Desktop (mcp-server D1), shipped next to the worker. */
+export async function bundleMcp(outfile = join(root, "dist", "mcp.mjs")): Promise<string> {
+  await build({
+    ...BUNDLE_OPTIONS,
+    entryPoints: [join(root, "src", "mcp", "main.ts")],
+    outfile,
+    sourcemap: "linked",
+  });
+  return outfile;
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const out = await bundleWorker();
   console.log(`worker bundled: ${out}`);
+  console.log(`mcp bundled: ${await bundleMcp()}`);
 }

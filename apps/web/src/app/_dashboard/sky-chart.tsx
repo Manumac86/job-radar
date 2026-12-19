@@ -1,6 +1,6 @@
 // Tonight's sky (surface brief src-app, signature move): open offers plotted as stars.
 // x = how long ago the offer was first seen (today on the right), y = score; the dot's diameter
-// follows the fixed magnitude ramp and shortlisted offers wear the flashlight ring. Every star is
+// follows the fixed magnitude ramp and shortlisted offers wear the link-blue ring. Every star is
 // a link to its offer; the brightest are named in the atlas voice.
 import type { SkyOffer } from "@job-radar/db";
 import Link from "next/link";
@@ -165,7 +165,7 @@ export function SkyChart({ offers, days, now }: { offers: SkyOffer[]; days: numb
                   cy={cy}
                   r={r + 4}
                   fill="none"
-                  className="stroke-flashlight"
+                  className="stroke-link"
                   strokeWidth={1.5}
                 />
               ) : null}
@@ -174,7 +174,7 @@ export function SkyChart({ offers, days, now }: { offers: SkyOffer[]; days: numb
                 cy={cy}
                 r={r + 7}
                 fill="none"
-                className="stroke-flashlight opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+                className="stroke-link opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
                 strokeWidth={1}
               />
             </Link>
@@ -190,7 +190,7 @@ export function SkyChart({ offers, days, now }: { offers: SkyOffer[]; days: numb
               x={left ? px - 11 : px + 11}
               y={py + 4}
               textAnchor={left ? "end" : "start"}
-              className="pointer-events-none fill-foreground font-serif text-[13px] italic"
+              className="pointer-events-none fill-foreground text-[13px]"
             >
               {o.companyName}
             </text>
@@ -216,7 +216,7 @@ export function SkyChart({ offers, days, now }: { offers: SkyOffer[]; days: numb
           </span>
         ))}
         <span className="inline-flex items-center gap-2">
-          <span className="size-3 rounded-full border-[1.5px] border-flashlight" aria-hidden />
+          <span className="size-3 rounded-full border-[1.5px] border-link" aria-hidden />
           Shortlisted
         </span>
         <span className="sr-only">Each star is an open offer; larger stars score higher.</span>

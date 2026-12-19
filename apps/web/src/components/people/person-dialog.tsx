@@ -1,6 +1,7 @@
 "use client";
 
 // The person form, shared by offers, the pipeline drawer and the People page (people-directory D7).
+import { PERSON_KIND_LABELS, suggestKind } from "@job-radar/core/outreach";
 import { useState } from "react";
 import type { PersonView } from "@/app/offers/[id]/people-actions";
 import { Button } from "@/components/ui/button";
@@ -26,7 +27,7 @@ const FIELDS = [
   ["other", "Other contact", "Telegram, WhatsApp, Slack…"],
 ] as const;
 
-export type FieldKey = (typeof FIELDS)[number][0] | "note";
+export type FieldKey = (typeof FIELDS)[number][0] | "note" | "kind";
 export type PersonDraft = Record<FieldKey, string>;
 
 export function draftOf(p: PersonView | null, defaults: Partial<PersonDraft> = {}): PersonDraft {
@@ -39,6 +40,7 @@ export function draftOf(p: PersonView | null, defaults: Partial<PersonDraft> = {
     phone: p?.phone ?? "",
     other: p?.other ?? "",
     note: p?.note ?? "",
+    kind: p?.kind ?? "",
     ...defaults,
   };
 }
@@ -66,8 +68,14 @@ export function PersonDialog({
   onClose: () => void;
 }) {
   const [draft, setDraft] = useState<PersonDraft>(initial);
+  // The kind follows the role until the owner picks one (company-people-outreach D1).
+  const [kindTouched, setKindTouched] = useState(Boolean(initial.kind));
   const set = (k: FieldKey) => (e: { target: { value: string } }) =>
-    setDraft((d) => ({ ...d, [k]: e.target.value }));
+    setDraft((d) => {
+      const next = { ...d, [k]: e.target.value };
+      if (k === "role" && !kindTouched) next.kind = suggestKind(e.target.value) ?? "";
+      return next;
+    });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto">
@@ -114,6 +122,28 @@ export function PersonDialog({
               {errors[key] ? <p className="text-xs text-destructive">{errors[key]}</p> : null}
             </div>
           ))}
+          <div className="space-y-1">
+            <Label htmlFor="person-kind">Who they are to your search</Label>
+            <select
+              id="person-kind"
+              value={draft.kind}
+              onChange={(e) => {
+                setKindTouched(true);
+                set("kind")(e);
+              }}
+              className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+            >
+              <option value="">Not set</option>
+              {Object.entries(PERSON_KIND_LABELS).map(([k, l]) => (
+                <option key={k} value={k}>
+                  {l}
+                </option>
+              ))}
+            </select>
+            {draft.kind && !kindTouched ? (
+              <p className="text-xs text-muted-foreground">Suggested from the role.</p>
+            ) : null}
+          </div>
           <div className="space-y-1">
             <Label htmlFor="person-note">Note</Label>
             <Textarea id="person-note" value={draft.note} onChange={set("note")} rows={2} />

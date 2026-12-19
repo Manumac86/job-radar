@@ -18,7 +18,16 @@ import {
   startRun,
   upsertCompany,
   upsertSource,
+  addContact,
+  addTargetCompany,
+  adjustManualCount,
+  createConversation,
+  createPerson,
+  setPersonKind,
+  updateCompany,
 } from "@job-radar/db";
+import { appTimeZone, dayIn } from "@job-radar/core/time";
+import { weekOf } from "@job-radar/core/weekly";
 import { cpSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -28,7 +37,7 @@ if (!dataDir || !dataDir.includes("job-radar-demo"))
 rmSync(dataDir, { recursive: true, force: true });
 mkdirSync(join(dataDir, "profile"), { recursive: true });
 const seedDir = join(import.meta.dirname, "..", "..", "..", "profile-seed");
-for (const f of ["cv.md", "preferences.yaml", "companies.yaml"])
+for (const f of ["cv.md", "preferences.yaml", "companies.yaml", "interview.yaml"])
   cpSync(join(seedDir, f), join(dataDir, "profile", f));
 
 const db = openDatabase();
@@ -40,7 +49,7 @@ const sources = [
   ["greenhouse", "greenhouse", "Greenhouse job boards"],
   ["lever", "lever", "Lever job boards"],
   ["ycombinator", "ycombinator", "Y Combinator"],
-  ["hackernews", "hackernews", "Hacker News: Who is hiring"],
+  ["hn_hiring", "hn_hiring", "Hacker News: Who is hiring"],
   ["remoteok", "remoteok", "RemoteOK"],
   ["weworkremotely", "weworkremotely", "We Work Remotely"],
   ["email_alerts", "email_alerts", "Job-alert emails"],
@@ -100,7 +109,7 @@ const demo: Demo[] = [
   {
     title: "Contract LLM Engineer",
     company: "Trey Research",
-    source: "hackernews",
+    source: "hn_hiring",
     score: 86,
     engagement: "contract",
     comp: [85, 100, "EUR", "hour"],
@@ -243,7 +252,7 @@ const demo: Demo[] = [
   {
     title: "AI Engineer, Agents",
     company: "VanArsdel",
-    source: "hackernews",
+    source: "hn_hiring",
     score: 83,
     engagement: "contract",
     comp: [90, 110, "USD", "hour"],
@@ -309,6 +318,19 @@ demo.forEach((d, i) => {
     engagementFit: 85,
     scoreClass: cls(d.score),
     rationale: d.why,
+    // Fictional sourced reasons (cited-generated-text D1): words from the offer and the CV.
+    reasons: [
+      {
+        text: "The offer asks for TypeScript and LLM features.",
+        source: "offer",
+        quote: "TypeScript, React and LLM features",
+      },
+      {
+        text: "Your CV shows RAG and LLM integration work.",
+        source: "cv",
+        quote: "RAG, LLM integration, evaluations",
+      },
+    ],
     redFlags: d.flags ?? [],
     serviceLines: d.score >= 75 ? ["llm-features"] : ["full-stack-product"],
     model: "demo",
@@ -323,6 +345,9 @@ demo.forEach((d, i) => {
         ? { amount: 80, currency: "EUR", period: "hour", reasoning: "Within your target." }
         : null,
       verifyBeforeSending: ["Placeholder to fill: [portfolio link]"],
+      claims: [
+        { claim: "Builds LLM features in production", cv_line: "LLM integration, evaluations" },
+      ],
       model: "demo",
     });
   }
@@ -397,6 +422,83 @@ for (let i = 0; i < 90; i++) {
     firstSeenAt: ago(daysAgo, 3),
   });
   setTriage(db, offer.id, "filtered", "Pre-filter: title");
+}
+
+// Targeted search (target companies, people, contacts, conversations, the weekly plan): all
+// fictional, so Today and Metrics have something to show.
+{
+  // Days in the app's time zone, like the weekly plan (a UTC day can land in another week).
+  const today = (n = 0) => dayIn(new Date(Date.now() - n * day), appTimeZone());
+  const targets: [string, "remote_home" | "uk" | "switzerland", 1 | 2 | 3 | 4 | 5][] = [
+    ["Woodgrove", "remote_home", 5],
+    ["Lucerne Publishing", "switzerland", 4],
+    ["Proseware", "uk", 4],
+    ["Tailspin Analytics", "remote_home", 3],
+    ["Wide World Importers", "uk", 3],
+    ["Fabrikam Labs", "remote_home", 4],
+  ];
+  const ids = targets.map(([name, market, fit]) => {
+    const { company } = addTargetCompany(db, { name, normalizedName: name.toLowerCase(), market });
+    updateCompany(db, company.id, { fit, fitReason: "Fictional fit reason." });
+    return company;
+  });
+  const person = (
+    name: string,
+    role: string,
+    company: string,
+    kind: "decision_maker" | "recruiter" | "peer",
+  ) => {
+    const p = createPerson(db, {
+      name,
+      role,
+      company,
+      linkedinUrl: null,
+      email: null,
+      phone: null,
+      other: null,
+      note: null,
+    });
+    setPersonKind(db, p.id, kind);
+    return p;
+  };
+  const mira = person("Mira Castell", "VP Engineering", "Woodgrove", "decision_maker");
+  person("Tomás Ferrer", "CTO", "Lucerne Publishing", "decision_maker");
+  const ana = person("Ana Ruiz", "Talent Partner", "Proseware", "recruiter");
+  const ben = person("Ben Okafor", "Technical Recruiter", "Wide World Importers", "recruiter");
+  person("Iker Sanz", "Staff Engineer", "Woodgrove", "peer");
+  // This week: first messages to a recruiter and a decision maker; an older one to a second
+  // recruiter (seven days ago) has no reply yet, so its follow-up is due on Today.
+  addContact(db, {
+    personId: ana.id,
+    occurredOn: today(7),
+    channel: "linkedin",
+    kind: "first_message",
+  });
+  addContact(db, {
+    personId: ben.id,
+    occurredOn: today(1),
+    channel: "linkedin",
+    kind: "first_message",
+  });
+  addContact(db, {
+    personId: mira.id,
+    occurredOn: today(0),
+    channel: "email",
+    kind: "first_message",
+  });
+  adjustManualCount(db, weekOf(new Date(), appTimeZone()).start, "comments", 4);
+  adjustManualCount(db, weekOf(new Date(), appTimeZone()).start, "posts", 1);
+  void ids;
+  // One recruiter call about an application (conversations-and-reposts).
+  const anyApp = db.$client.prepare("select id from applications order by id limit 1").get() as
+    { id: number } | undefined;
+  if (anyApp)
+    createConversation(db, {
+      occurredOn: today(2),
+      kind: "recruiter_call",
+      applicationIds: [anyApp.id],
+      note: "Fictional call: scope, team and next steps.",
+    });
 }
 
 db.$client.close();

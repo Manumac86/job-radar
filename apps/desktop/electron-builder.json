@@ -38,6 +38,7 @@
     ],
     "identity": null,
     "category": "public.app-category.productivity",
+    "icon": "icon.icns",
     "darkModeSupport": true
   },
   "dmg": {

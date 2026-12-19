@@ -26,6 +26,7 @@ export function telegramError(err: unknown): string {
 /** Kinds that go to Telegram; the rest stay in the in-app center only. */
 export const TELEGRAM_KINDS = new Set<Notification["kind"]>([
   "strong_match",
+  "fresh_offer",
   "interview_reminder",
   "session_expired",
   "source_stopped",
@@ -231,12 +232,16 @@ export class TelegramService {
     if (n.offerId) {
       const offer = getOffer(this.o.db, n.offerId);
       lines.push(`<a href="${this.links()}/offers/${n.offerId}">Open in Job Radar</a>`);
-      if (offer && emailIdOf(n) === null) {
+      // An offer from a hiring post pasted without any link has no source page.
+      if (offer && emailIdOf(n) === null && /^https?:\/\//i.test(offer.sourceUrl)) {
         lines.push(`<a href="${escapeHtml(offer.sourceUrl)}">Source page</a>`);
       }
     } else if (emailIdOf(n) !== null) {
       lines.push(`<a href="${this.links()}/pipeline">Open the pipeline</a>`);
     }
+    // Interview reminders lead to Today, where the week's interviews and their prep are listed.
+    if (n.kind === "interview_reminder")
+      lines.push(`<a href="${this.links()}/">Today in Job Radar</a>`);
     return lines.filter(Boolean).join("\n");
   }
 

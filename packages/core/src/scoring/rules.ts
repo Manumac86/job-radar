@@ -2,10 +2,23 @@
 // the model so the caps hold even if the model is wrong or manipulated.
 import { regionMatch } from "../offers/regions";
 import type { Compensation } from "../offers/types";
-import type { Preferences } from "../profile/schema";
-import type { ModelScore } from "./schema";
+import type { Preferences, ScoreWeights } from "../profile/schema";
+import {
+  homeCountryOf,
+  likelyIneligible,
+  marketOf,
+  quotedEvidence,
+  statedSponsorship,
+  type EligibilityStatus,
+  type Market,
+} from "./eligibility";
+import { foldText } from "../text/quote";
+import { canonicalPlace, rightToWorkCovers } from "./places";
+import { criticalCoverage, weightedOverall } from "./recruiter";
+import type { ModelScore, RedFlag } from "./schema";
 
 export const ELIGIBILITY_CAP = 30;
+export { RECRUITER_LENS_VERSION, SCORING_VERSION } from "./version";
 /** Hours used to compare salaries with hourly rates: 220 working days × 8 h. */
 export const HOURS_PER_YEAR = 1760;
 
@@ -24,44 +37,35 @@ export interface FinalScore {
   overall: number;
   modelOverall: number;
   scoreClass: ScoreClass;
-  redFlags: string[];
+  /** Red flags with the offer's words when they come from it (cited-generated-text D3). */
+  redFlags: RedFlag[];
   capped: boolean;
   /** Points added for a preferred region (0 when none or when capped). */
   regionBonus: number;
   /** The preferred region that earned the bonus. */
   preferredRegion: string | null;
+  /** Work eligibility decided from the signals and the profile (work-eligibility D3). */
+  eligibility: EligibilityStatus;
+  /** The rule that capped the score, if any. */
+  capReason: CapReason | null;
+  /** Points taken by the likely-ineligible penalty (0 when it does not apply). */
+  eligibilityPenalty: number;
+  market: Market;
+  /** The model's evidence quotes that appear in the offer text. */
+  evidence: string[];
+  /** Job Radar's weighted overall before the cap, penalty and bonus (recruiter-lens-fit D1). */
+  baseOverall: number;
+  /** Critical-requirement coverage, 0–100. */
+  criticalCoverage: number;
+  /** The weights used, stored so a recompute can be traced. */
+  weights: ScoreWeights;
 }
 
-const COUNTRY_ALIASES: Record<string, string[]> = {
-  US: ["us", "usa", "united states", "u.s.", "america"],
-  UK: ["uk", "united kingdom", "great britain", "britain"],
-  Canada: ["canada", "ca"],
-  EU: ["eu", "european union", "europe", "emea"],
-};
+export type CapReason = "rate" | "right_to_work";
 
-function canonicalPlace(place: string): string {
-  const p = place.trim().toLowerCase();
-  for (const [canon, aliases] of Object.entries(COUNTRY_ALIASES)) {
-    if (aliases.includes(p) || p === canon.toLowerCase()) return canon;
-  }
-  return place.trim();
-}
-
-/** Places the owner may work from: work authorization plus accepted remote-contractor regions. */
-function ownerCovers(place: string, prefs: Preferences): boolean {
-  const canon = canonicalPlace(place);
-  const auth = prefs.owner.work_authorization.map(canonicalPlace);
-  if (auth.includes(canon)) return true;
-  // EU authorization covers EU member states, e.g. Spain, Germany.
-  if (
-    auth.includes("EU") &&
-    /spain|germany|france|portugal|italy|netherlands|ireland|belgium|austria|poland|sweden|denmark|finland/i.test(
-      place,
-    )
-  ) {
-    return true;
-  }
-  return false;
+/** Places the owner may work from: their right-to-work list (work-eligibility D1). */
+export function ownerCovers(place: string, prefs: Preferences): boolean {
+  return rightToWorkCovers(place, prefs.owner.work_authorization);
 }
 
 const RESIDENCY_PATTERNS: { re: RegExp; place: string }[] = [
@@ -70,21 +74,56 @@ const RESIDENCY_PATTERNS: { re: RegExp; place: string }[] = [
     place: "US",
   },
   {
-    re: /must (be located|reside|live) in (the )?(uk|united kingdom)|right to work in the uk|\buk only\b|remote \(uk\)/i,
+    re: /must (be located|reside|live) in (the )?(uk|united kingdom)|right to work in the (uk|united kingdom|u\.k\.)|(eligible|authori[sz]ed|entitled) to work in the (uk|united kingdom)|\buk only\b|remote \(uk\)/i,
     place: "UK",
   },
-  { re: /must (be located|reside|live) in canada|canada only|remote \(canada\)/i, place: "Canada" },
+  {
+    re: /must (be located|reside|live) in canada|canada only|remote \(canada\)|(right|eligible|authori[sz]ed|entitled) to work in canada/i,
+    place: "Canada",
+  },
 ];
 
-/** Residency or work-authorization requirements stated in the offer text. */
+const ruleText = (offer: RuleInput) =>
+  [offer.title, offer.location ?? "", offer.description.slice(0, 6000)].join("\n");
+
+/**
+ * Residency or right-to-work requirements stated in the offer text, the backstop for the
+ * model's restricted_to. Sponsorship never removes a place here: whether it lifts the
+ * requirement depends on the owner (applyRules), for every place alike.
+ */
 export function statedResidency(offer: RuleInput): string[] {
-  const text = [offer.title, offer.location ?? "", offer.description.slice(0, 6000)].join("\n");
+  const text = ruleText(offer);
   const found = new Set<string>();
   for (const { re, place } of RESIDENCY_PATTERNS) if (re.test(text)) found.add(place);
-  // "Will sponsor" or "visa not required" cancels a visa-only requirement.
-  if (/will sponsor|visa sponsorship (is )?available|citizenship\/visa not required/i.test(text))
-    found.delete("US");
   return [...found];
+}
+
+/** Words only, space-padded, so " us " matches the word and not "business". */
+const asWords = (s: string) =>
+  ` ${foldText(s)
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()} `;
+
+/**
+ * The first eligibility quote that names the place (or one part of "US/Canada"), so a flag never
+ * carries a quote about another country (cited-generated-text D3); null when none does.
+ */
+export function quoteAbout(evidence: readonly string[], place: string): string | null {
+  const parts = place
+    .split("/")
+    .map((p) => asWords(p))
+    .filter((p) => p.trim());
+  return evidence.find((q) => parts.some((p) => asWords(q).includes(p))) ?? null;
+}
+
+/** The offer text quotes are checked against: what the model was shown of it (title, location,
+ * regions and description). */
+export function offerQuoteText(
+  offer: Pick<RuleInput, "title" | "location" | "regions" | "description">,
+): string {
+  return [offer.title, offer.location ?? "", offer.regions.join(", "), offer.description].join(
+    "\n",
+  );
 }
 
 /** Hourly equivalent of a stated rate, or null when it cannot be compared. */
@@ -134,26 +173,74 @@ export function classify(
 }
 
 export function applyRules(model: ModelScore, offer: RuleInput, prefs: Preferences): FinalScore {
-  const flags = new Set(model.red_flags.map((f) => f.trim()).filter(Boolean));
-  let capped = false;
+  // Text → quote; the first quote for a text wins (cited-generated-text D3).
+  const flags = new Map<string, string | null>();
+  const flag = (text: string, quote: string | null = null) => {
+    const t = text.trim();
+    if (t && !flags.has(t)) flags.set(t, quote);
+  };
+  for (const f of model.red_flags) flag(f.text, f.quote);
+  const signals = model.eligibility;
+  const evidence = quotedEvidence(signals.evidence, offerQuoteText(offer));
 
-  // Residency / work authorization the owner does not have.
+  // 0. Job Radar's weighted overall from the sub-scores (recruiter-lens-fit D1). The model's
+  // own overall is kept only for comparison.
+  const weights = prefs.scoring.weights;
+  const coverage = criticalCoverage(model.critical_requirements, model.skills_fit);
+  const base = weightedOverall(model, coverage, weights);
+  for (const item of model.critical_requirements)
+    if (item.status === "missing") flag(`Missing: ${item.requirement}`);
+  const rightToWork = prefs.owner.work_authorization;
+  let capReason: CapReason | null = null;
+
+  // 1. The hard cap: a stated rate below the minimum, then the right to work.
+  const rateFlag = rateBelowMinimum(offer.compensation, prefs);
+  if (rateFlag) {
+    capReason = "rate";
+    flag(rateFlag);
+  }
+
+  // 2. Sponsorship lift: an offer that sponsors a visa or supports relocation, for an owner open
+  // to relocating with sponsorship. The offer text backs up the model for every place.
+  const text = statedSponsorship(ruleText(offer));
+  const sponsorship = text.sponsorship !== "not_stated" ? text.sponsorship : signals.sponsorship;
+  // A stated refusal in the text wins over the model; relocation help alone never lifts a
+  // requirement the offer says it will not sponsor.
+  const relocation =
+    text.relocation === "refused"
+      ? false
+      : signals.relocation_support || text.relocation === "offered";
+  const liftAvailable =
+    prefs.owner.open_to_sponsorship &&
+    sponsorship !== "refused" &&
+    (sponsorship === "offered" || relocation);
+
   const required = new Set(
-    [...model.eligibility.restricted_to, ...statedResidency(offer)].map(canonicalPlace),
+    [...signals.restricted_to, ...statedResidency(offer)].map(canonicalPlace),
   );
   const missing = [...required].filter((p) => !ownerCovers(p, prefs));
-  if (missing.length || !model.eligibility.owner_eligible) {
-    capped = true;
-    for (const place of missing.length ? missing : ["the required location"]) {
-      flags.add(`${place} residency required`);
+  let eligibility: EligibilityStatus = "eligible";
+  if (missing.length) {
+    if (liftAvailable) eligibility = "sponsorship_available";
+    else {
+      eligibility = "not_eligible";
+      capReason ??= "right_to_work";
+      for (const place of missing)
+        flag(`${place} right to work required`, quoteAbout(evidence, place));
     }
   }
 
-  // Stated rate below the minimum.
-  const rateFlag = rateBelowMinimum(offer.compensation, prefs);
-  if (rateFlag) {
-    capped = true;
-    flags.add(rateFlag);
+  // 3. The likely-ineligible penalty: located only where the owner has no right to work.
+  let eligibilityPenalty = 0;
+  if (eligibility === "eligible") {
+    const likely = likelyIneligible(signals, rightToWork);
+    if (likely && liftAvailable) eligibility = "sponsorship_available";
+    else if (likely) {
+      eligibility = "likely_not_eligible";
+      // Never on a capped offer: the cap already holds the score down.
+      eligibilityPenalty = capReason ? 0 : prefs.scoring.likely_ineligible_penalty;
+      flag(`Likely ${likely.place} only`, quoteAbout(evidence, likely.place));
+    }
   }
 
   // Leadership roles: company stage and size vs target.
@@ -168,22 +255,34 @@ export function applyRules(model: ModelScore, offer: RuleInput, prefs: Preferenc
     const maxIdx = Math.max(...target.company_stage.map((s) => STAGE_ORDER.indexOf(s)));
     const tooLate = stageIdx >= 0 && maxIdx >= 0 && stageIdx > maxIdx;
     const tooBig = teamSize !== null && teamSize > target.max_engineering_team;
-    if (tooLate || tooBig) flags.add("company stage above target");
+    if (tooLate || tooBig) flag("company stage above target");
   }
 
-  // Preferred regions (location-preferred-regions D3): a fixed bonus, never on a capped offer.
-  const preferredRegion = capped ? null : regionMatch(offer, prefs.location.preferred_regions);
+  // 4. Preferred regions (location-preferred-regions D3): a fixed bonus, only for offers the
+  // owner can take, never on a capped one.
+  const capped = capReason !== null;
+  const canTake = eligibility === "eligible" || eligibility === "sponsorship_available";
+  const preferredRegion =
+    capped || !canTake ? null : regionMatch(offer, prefs.location.preferred_regions);
   const regionBonus = preferredRegion ? prefs.location.preferred_bonus : 0;
   const overall = capped
-    ? Math.min(model.overall, ELIGIBILITY_CAP)
-    : Math.min(100, model.overall + regionBonus);
+    ? Math.min(base, ELIGIBILITY_CAP)
+    : Math.max(0, Math.min(100, base - eligibilityPenalty + regionBonus));
   return {
     overall,
     modelOverall: model.overall,
     scoreClass: classify(overall, prefs.scoring.thresholds),
-    redFlags: [...flags],
+    redFlags: [...flags].map(([text, quote]) => ({ text, quote })),
     capped,
     regionBonus,
     preferredRegion: regionBonus ? preferredRegion : null,
+    eligibility,
+    capReason,
+    eligibilityPenalty,
+    market: marketOf(signals, homeCountryOf(prefs.owner.base_location)),
+    evidence,
+    baseOverall: base,
+    criticalCoverage: coverage,
+    weights,
   };
 }

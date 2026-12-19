@@ -29,12 +29,14 @@ test("drag a card to 'Technical interview' and add an interview", async ({ page 
   await technical.getByRole("button", { name: /^Contoso/ }).click();
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByRole("heading", { name: "Contoso" })).toBeVisible();
+  // The interview form opens on demand (redesign D8).
+  await sheet.getByRole("button", { name: "Add interview" }).click();
   await pickDate(page, sheet, "Interview date", "2030-03-12");
   await pickTime(page, sheet, "Interview time", "16:30");
   await sheet.getByLabel("Interviewers").fill("CTO, Staff Engineer");
   await sheet.getByLabel("Meeting link").fill("https://meet.example.invalid/xyz");
   await sheet.getByLabel("Prep notes").fill("System design: RAG pipeline");
-  await sheet.getByRole("button", { name: "Add interview" }).click();
+  await sheet.getByRole("button", { name: "Save interview" }).click();
   await expect(page.getByText("Interview added")).toBeVisible();
   await expect(sheet.getByTestId("interview-list")).toContainText(
     "Technical · 12 Mar 2030, 16:30 CET",
@@ -87,4 +89,18 @@ test("a dragged card stays visible above the other columns; Escape cancels the m
   await expect(overlay).toHaveCount(0);
   await expect(from.locator(`[data-application-id="${id}"]`)).toBeVisible();
   await expect(page.getByText(`${company} → `)).toHaveCount(0);
+});
+
+test("the drawer opens on stage and next step, with no form open", async ({ page }) => {
+  await page.goto("/pipeline");
+  // Woodgrove's application is full-time: no engagement form is offered.
+  await page.getByText("Woodgrove").first().click();
+  const sheet = page.getByRole("dialog");
+  const headings = await sheet.getByRole("heading", { level: 3 }).allInnerTexts();
+  const order = ["Stage", "Next step", "Latest", "People"].map((h) => headings.indexOf(h));
+  expect(order.every((i, n) => i >= 0 && (n === 0 || i > order[n - 1]!))).toBe(true);
+  await expect(sheet.getByRole("form", { name: "Add interview" })).toHaveCount(0);
+  await expect(sheet.getByRole("form", { name: "Engagement" })).toHaveCount(0);
+  await expect(sheet.getByRole("button", { name: "Record engagement" })).toHaveCount(0);
+  await expect(sheet.getByRole("button", { name: "Add interview" })).toBeVisible();
 });

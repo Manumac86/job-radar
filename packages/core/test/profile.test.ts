@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -39,6 +47,13 @@ describe("profile", () => {
     expect(result.profile.cv).toContain("Alex Rivera");
     // Second call does not overwrite owner edits.
     expect(ensureProfileFiles(dir, seedDir)).toEqual([]);
+  });
+
+  it("does not copy the example companies back once the file was imported", () => {
+    ensureProfileFiles(dir, seedDir);
+    renameSync(join(dir, "companies.yaml"), join(dir, "companies.imported.yaml"));
+    expect(ensureProfileFiles(dir, seedDir)).toEqual([]);
+    expect(existsSync(join(dir, "companies.yaml"))).toBe(false);
   });
 
   it("reports invalid fields as readable, field-level errors", () => {
@@ -309,5 +324,52 @@ describe("notifications.link_base_url (notifications spec, Links in messages)", 
           "notifications.link_base_url: must be an address starting with http:// or https://",
         );
     }
+  });
+});
+
+describe("apply review level (apply-with-context D2)", () => {
+  it("defaults to 65 in a profile written before the change", () => {
+    const old = seedPrefs.replace(
+      /\n {2}# Below this score, "Mark as applied"[^\n]*\n {2}apply_review_below:[^\n]*/,
+      "",
+    );
+    expect(old).not.toMatch(/apply_review_below/);
+    const r = parsePreferences(old);
+    if (!r.ok) throw new Error(r.errors.join("\n"));
+    expect(r.value.scoring.apply_review_below).toBe(65);
+  });
+
+  it("refuses a level above 100", () => {
+    const r = parsePreferences(
+      seedPrefs.replace("apply_review_below: 65", "apply_review_below: 120"),
+    );
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.join("\n")).toMatch(/scoring\.apply_review_below/);
+  });
+});
+
+describe("work eligibility preferences (work-eligibility D1)", () => {
+  const old = seedPrefs
+    .replace(/\n {2}open_to_sponsorship:[^\n]*/, "")
+    .replace(
+      /\n {2}# Points taken from offers located only[^\n]*\n {2}likely_ineligible_penalty:[^\n]*/,
+      "",
+    );
+
+  it("loads a profile written before the change with the defaults", () => {
+    expect(old).not.toMatch(/open_to_sponsorship|likely_ineligible_penalty/);
+    const r = parsePreferences(old);
+    if (!r.ok) throw new Error(r.errors.join("\n"));
+    expect(r.value.owner.open_to_sponsorship).toBe(false);
+    expect(r.value.owner.work_authorization).toEqual(["EU/EEA"]);
+    expect(r.value.scoring.likely_ineligible_penalty).toBe(20);
+  });
+
+  it("refuses a penalty above 50", () => {
+    const r = parsePreferences(
+      seedPrefs.replace("likely_ineligible_penalty: 20", "likely_ineligible_penalty: 60"),
+    );
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.join("\n")).toMatch(/scoring\.likely_ineligible_penalty/);
   });
 });

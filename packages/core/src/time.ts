@@ -11,6 +11,12 @@ function offsetMinutes(date: Date, timeZone: string): number {
 }
 
 /** Wall-clock parts of `date` in `timeZone`. */
+/** The calendar day (YYYY-MM-DD) of a moment in a time zone. */
+export function dayIn(date: Date, timeZone: string): string {
+  const p = zonedParts(date, timeZone);
+  return `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
+}
+
 export function zonedParts(date: Date, timeZone: string) {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-CA", {

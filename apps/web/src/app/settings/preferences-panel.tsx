@@ -1,8 +1,11 @@
 "use client";
 
+import { WEEKLY_ROW_LABELS } from "@job-radar/core/weekly";
+import { PAY_SCENARIOS, PAY_SCENARIO_LABELS, freelanceBelowMinimum } from "@job-radar/core/reply";
+import { canonicalPlace, RIGHT_TO_WORK_CHOICES } from "@job-radar/core/places";
 import type { PreferenceChange, PreferenceFieldError } from "@job-radar/core/profile";
 import { AlertTriangle, Plus, Trash2 } from "lucide-react";
-import { useMemo, useState, useTransition, type ReactNode } from "react";
+import { Fragment, useMemo, useState, useTransition, type ReactNode } from "react";
 import { toast } from "sonner";
 import { cn } from "cn";
 import { TimePicker } from "@/components/date-time-pickers";
@@ -21,6 +24,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { PreferenceValues } from "@/lib/profile";
@@ -42,6 +46,17 @@ const ENGAGEMENT_TYPES = [
   ["full-time-remote", "Full-time remote"],
   ["freelance", "Freelance"],
 ] as const;
+/** Score weights in Settings (recruiter-lens-fit D1), in the order they count most by default. */
+const WEIGHTS = [
+  ["critical", "Must-haves"],
+  ["skills", "Skills fit"],
+  ["seniority", "Seniority fit"],
+  ["transferable", "Transferable skills"],
+  ["domain", "Domain knowledge"],
+  ["location", "Location fit"],
+  ["engagement", "Engagement fit"],
+  ["rate", "Rate fit"],
+] as const;
 const STAGES = ["pre-seed", "seed", "series-a", "series-b", "series-c", "later", "public"];
 const CURRENCIES = ["EUR", "USD", "GBP", "CHF", "CAD", "AUD", "SEK", "NOK", "DKK", "PLN"];
 /** Lists and per-currency maps are saved as whole values; everything else per field. */
@@ -51,7 +66,25 @@ const OPTIONAL = new Set([
   "rates.target_hourly",
   "location.max_overlap_required",
   "notifications.link_base_url",
+  // pay-and-quick-reply: every scenario and fact is optional.
+  "pay.remote_home",
+  "pay.uk",
+  "pay.switzerland",
+  "pay.freelance_day",
+  "reply.location",
+  "reply.hours",
+  "reply.start",
+  "reply.phone",
+  "reply.call_slots",
+  "reply.linkedin_url",
 ]);
+
+const PAY_CURRENCY: Record<string, string> = {
+  remote_home: "EUR",
+  uk: "GBP",
+  switzerland: "CHF",
+  freelance_day: "EUR",
+};
 
 const isPlain = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === "object" && !Array.isArray(v);
@@ -62,6 +95,9 @@ export function diffPreferences(a: unknown, b: unknown, path: Path = []): Prefer
   const key = path.join(".");
   const empty = b === undefined || b === "" || (isPlain(b) && !Object.keys(b).length);
   if (OPTIONAL.has(key) && empty) return a === undefined ? [] : [{ path, delete: true }];
+  // A required value cleared in the form: remove it, so the save names the field that is missing
+  // instead of failing as "malformed changes" (gate 5 finding on A-0063).
+  if (b === undefined && a !== undefined && path.length) return [{ path, delete: true }];
   if (path.length && (!isPlain(a) || !isPlain(b) || WHOLE_VALUES.has(key)))
     return same(a, b) ? [] : [{ path, value: b }];
   const ra = (a ?? {}) as Record<string, unknown>;
@@ -136,7 +172,9 @@ export function PreferencesPanel(props: PreferencesPanelProps) {
     if (!r.ok) {
       setErrors(r.errors ?? [r.error]);
       setFieldErrors(r.fieldErrors ?? []);
-      toast.error(r.error);
+      // Errors shown at their fields need no toast, which would sit over the Save button in the
+      // bar below and stay there while the pointer rests on it.
+      if (!r.fieldErrors?.length) toast.error(r.error);
       return;
     }
     setSaved({ text: r.text, hash: r.hash, values: r.values });
@@ -347,6 +385,56 @@ function Section({
         <CardContent className="space-y-4 pb-6">{children}</CardContent>
       </details>
     </Card>
+  );
+}
+
+/** Right-to-work regions: common choices as checkboxes, anything else as free tags (D1). */
+function RightToWork({
+  value,
+  onChange,
+  errors,
+}: {
+  value: string[];
+  onChange: (list: string[]) => void;
+  errors: string[];
+}) {
+  const choices: readonly string[] = RIGHT_TO_WORK_CHOICES;
+  const isChoice = (entry: string, choice: string) => canonicalPlace(entry) === choice;
+  const other = value.filter((e) => !choices.includes(canonicalPlace(e)));
+  const checked = (choice: string) => value.some((e) => isChoice(e, choice));
+  const toggle = (choice: string, on: boolean) => {
+    const kept = value.filter((e) => !isChoice(e, choice));
+    onChange(on ? [...kept, choice] : kept);
+  };
+  const setOther = (tags: string[]) =>
+    onChange([...value.filter((e) => choices.includes(canonicalPlace(e))), ...tags]);
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-medium">Right to work</legend>
+      <p className="text-xs text-muted-foreground">
+        Where you can work without a visa. Anywhere not listed counts as no.
+      </p>
+      <div className="flex flex-wrap gap-4">
+        {choices.map((choice) => (
+          <div key={choice} className="flex items-center gap-2">
+            <Checkbox
+              id={`pref-rtw-${slug(choice)}`}
+              checked={checked(choice)}
+              onCheckedChange={(c) => toggle(choice, c === true)}
+            />
+            <Label htmlFor={`pref-rtw-${slug(choice)}`}>{choice}</Label>
+          </div>
+        ))}
+      </div>
+      <TagInput
+        label="Other places"
+        value={other}
+        onChange={setOther}
+        placeholder="e.g. Australia"
+        invalid={errors.length > 0}
+      />
+      <FieldError messages={errors} />
+    </fieldset>
   );
 }
 
@@ -641,7 +729,29 @@ function PreferencesForm({
             <FieldError messages={errs("owner.timezone")} />
           </div>
         </div>
-        {tags("Work authorization", "owner.work_authorization", v.owner.work_authorization)}
+        <RightToWork
+          value={v.owner.work_authorization}
+          onChange={(list) => set(["owner", "work_authorization"], list)}
+          errors={errs("owner.work_authorization")}
+        />
+        <div className="flex items-start gap-3">
+          <Switch
+            id="pref-owner.open_to_sponsorship"
+            checked={v.owner.open_to_sponsorship}
+            onCheckedChange={(c) => set(["owner", "open_to_sponsorship"], c)}
+            aria-describedby="pref-owner.open_to_sponsorship-hint"
+            className="mt-0.5"
+          />
+          <div className="space-y-1">
+            <Label htmlFor="pref-owner.open_to_sponsorship">
+              Open to relocation with visa sponsorship
+            </Label>
+            <p id="pref-owner.open_to_sponsorship-hint" className="text-xs text-muted-foreground">
+              Offers that require a right to work you lack are not capped when they sponsor a visa
+              or support relocation.
+            </p>
+          </div>
+        </div>
         {tags("Languages", "owner.languages", v.owner.languages, { splitOnComma: false })}
       </Section>
 
@@ -672,12 +782,151 @@ function PreferencesForm({
             v.scoring.daily_caps.research,
             { min: 0, max: 100 },
           )}
+          {num(
+            "Likely not eligible penalty",
+            "scoring.likely_ineligible_penalty",
+            v.scoring.likely_ineligible_penalty,
+            { min: 0, max: 50 },
+          )}
+          {num("Apply review below", "scoring.apply_review_below", v.scoring.apply_review_below, {
+            min: 0,
+            max: 100,
+          })}
         </div>
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">Score weights</legend>
+          <p className="text-xs text-muted-foreground">
+            How much each part counts in the overall score, 0 to 100. Saving new weights recomputes
+            the scores without any scoring call.
+          </p>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            {WEIGHTS.map(([key, label]) => (
+              <Fragment key={key}>
+                {num(label, `scoring.weights.${key}`, v.scoring.weights[key], { min: 0, max: 100 })}
+              </Fragment>
+            ))}
+          </div>
+          <FieldError
+            messages={fieldErrors.filter((e) => e.path === "scoring.weights").map((e) => e.message)}
+          />
+        </fieldset>
+        <p className="text-xs text-muted-foreground">
+          Points taken, 0 to 50, from offers located only where you have no right to work and
+          offering no sponsorship or relocation. 0 keeps the label without changing the score. Below
+          the apply review score, Mark as applied shows what a recruiter will see and asks why you
+          apply anyway; you can always confirm.
+        </p>
         {check(
           "Research the company of every strong match",
           "research.auto_strong",
           v.research.auto_strong,
         )}
+      </Section>
+
+      <Section title="Pay and quick reply">
+        <p className="text-sm text-muted-foreground">
+          What you tell a recruiter, always as a range; the quick reply on an offer fills these in.
+          Yearly gross, or a day rate for freelance. Each scenario is optional.
+        </p>
+        <div className="space-y-3" data-testid="pay-ranges">
+          {PAY_SCENARIOS.map((k) => {
+            const r = v.pay[k];
+            const change = (field: "min" | "max", raw: string) => {
+              const n = raw === "" ? undefined : Number(raw);
+              const next = {
+                min: r?.min,
+                max: r?.max,
+                currency: r?.currency ?? PAY_CURRENCY[k],
+                [field]: n,
+              };
+              set(["pay", k], next.min === undefined && next.max === undefined ? undefined : next);
+            };
+            return (
+              <fieldset key={k} className="grid items-end gap-2 sm:grid-cols-4">
+                <legend className="mb-1 text-sm font-medium sm:col-span-4">
+                  {PAY_SCENARIO_LABELS[k]}
+                </legend>
+                {(["min", "max"] as const).map((field) => (
+                  <div key={field} className="space-y-1">
+                    <Label htmlFor={`pay-${k}-${field}`}>{field === "min" ? "From" : "To"}</Label>
+                    <Input
+                      id={`pay-${k}-${field}`}
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      value={r?.[field] ?? ""}
+                      aria-invalid={errs(`pay.${k}`).length > 0}
+                      onChange={(e) => change(field, e.target.value)}
+                    />
+                  </div>
+                ))}
+                <div className="space-y-1">
+                  <Label htmlFor={`pay-${k}-currency`}>Currency</Label>
+                  <Input
+                    id={`pay-${k}-currency`}
+                    value={r?.currency ?? PAY_CURRENCY[k]}
+                    maxLength={3}
+                    // A currency alone would save a half range: set an amount first (review of A-0063).
+                    disabled={r?.min === undefined && r?.max === undefined}
+                    onChange={(e) =>
+                      set(["pay", k], { ...(r ?? {}), currency: e.target.value.toUpperCase() })
+                    }
+                  />
+                </div>
+                <div className="sm:col-span-4">
+                  <FieldError messages={errs(`pay.${k}`)} />
+                </div>
+              </fieldset>
+            );
+          })}
+          {(() => {
+            const warning = freelanceBelowMinimum(v.pay, v.rates.min_daily_eur);
+            return warning ? (
+              <p className="text-sm text-warn" data-testid="pay-warning">
+                {warning}
+              </p>
+            ) : null;
+          })()}
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {text(
+            "Location line",
+            "reply.location",
+            v.reply.location,
+            "Lisbon, Portugal (UTC+0), remote",
+          )}
+          {text(
+            "Working hours and overlap",
+            "reply.hours",
+            v.reply.hours,
+            "full time, 4 h overlap with US East",
+          )}
+          {text("Start date or notice", "reply.start", v.reply.start, "with four weeks' notice")}
+          {text("Phone", "reply.phone", v.reply.phone)}
+          {text("Call slots", "reply.call_slots", v.reply.call_slots, "weekdays 10:00–13:00")}
+          {text(
+            "LinkedIn URL",
+            "reply.linkedin_url",
+            v.reply.linkedin_url,
+            "https://www.linkedin.com/in/…",
+          )}
+        </div>
+      </Section>
+
+      <Section title="Weekly plan">
+        <p className="text-sm text-muted-foreground">
+          Targets for each week (Monday to Sunday) on the dashboard; 0 hides a row.
+        </p>
+        <div className="grid gap-4 sm:grid-cols-4">
+          {(Object.keys(WEEKLY_ROW_LABELS) as (keyof typeof WEEKLY_ROW_LABELS)[]).map((k) => (
+            <Fragment key={k}>
+              {num(WEEKLY_ROW_LABELS[k], `weekly_plan.${k}`, v.weekly_plan[k], {
+                min: 0,
+                max: 100,
+              })}
+            </Fragment>
+          ))}
+        </div>
       </Section>
 
       <Section title="Notifications">
@@ -697,6 +946,12 @@ function PreferencesForm({
             min: 5,
             max: 1440,
           })}
+          {num(
+            "Outreach follow-up after (days, empty for none)",
+            "notifications.outreach_follow_up_days",
+            v.notifications.outreach_follow_up_days ?? undefined,
+            { min: 1, max: 60 },
+          )}
         </div>
         <div className="space-y-1">
           <TagInput

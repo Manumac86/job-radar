@@ -25,6 +25,34 @@ test("a request that came through Funnel gets 403 with no page content, on every
   expect(await served.text()).toContain("Fractional CTO");
 });
 
+test("the icons and the manifest get the same Funnel refusal as every page", async ({
+  request,
+}) => {
+  const funnel = { "Tailscale-Funnel-Request": "?1" };
+  for (const path of ["/manifest.webmanifest", "/apple-icon.png", "/icon.svg", "/favicon.ico"]) {
+    const refused = await request.get(path, { headers: funnel });
+    expect(refused.status(), path).toBe(403);
+    expect((await refused.body()).length, path).toBe(0);
+  }
+});
+
+test("opened through the tailnet name, the home-screen app starts on that same address", async ({
+  page,
+  baseURL,
+}) => {
+  await page.goto(remote(baseURL, "/offers"));
+  const href = await page.locator('link[rel="manifest"]').getAttribute("href");
+  const manifestUrl = new URL(href!, page.url());
+  expect(manifestUrl.hostname).toBe(REMOTE);
+  // Fetched by the page: only the browser maps the tailnet name to 127.0.0.1.
+  const manifest = await page.evaluate(
+    async (u) => (await fetch(u)).json(),
+    manifestUrl.toString(),
+  );
+  // start_url is relative, so the app opens the dashboard on the name it was added from.
+  expect(new URL(manifest.start_url, manifestUrl).toString()).toBe(remote(baseURL, "/"));
+});
+
 test("Settings opened from another device says logins open on the Mac", async ({
   page,
   baseURL,

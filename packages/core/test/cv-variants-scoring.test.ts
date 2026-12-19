@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  NO_ELIGIBILITY_SIGNALS,
   FakeLlmClient,
   VARIANT_PROMPT_CHARS,
   VARIANTS_PROMPT_TOTAL,
@@ -13,6 +14,7 @@ import {
   type ModelScore,
   type OfferForLlm,
   type Profile,
+  uniformSubScores,
 } from "../src/index";
 import { loadSeedProfile } from "./seed-profile";
 
@@ -39,16 +41,13 @@ const offer: OfferForLlm = {
 
 const fit: ModelScore = {
   overall: 82,
-  skills_fit: 80,
-  seniority_fit: 85,
-  rate_fit: 50,
-  location_fit: 90,
-  engagement_fit: 80,
-  rationale: "Your leadership evidence matches a Head of Engineering role well.",
+  summary: "Your leadership evidence matches a Head of Engineering role well.",
+  reasons: [],
   red_flags: [],
   service_lines: [],
+  ...uniformSubScores(82),
   is_leadership: true,
-  eligibility: { restricted_to: [], owner_eligible: true },
+  eligibility: { ...NO_ELIGIBILITY_SIGNALS, restricted_to: [] },
   company: { stage: "unknown", engineering_team_size: null },
 };
 const cv = {
@@ -111,7 +110,7 @@ describe("CV variant recommendation in scoring", () => {
       applyRules(plain.score, offer, base.preferences),
     );
 
-    const usOnly = { ...fit, eligibility: { restricted_to: ["US"], owner_eligible: false } };
+    const usOnly = { ...fit, eligibility: { ...NO_ELIGIBILITY_SIGNALS, restricted_to: ["US"] } };
     const capped = await scoreOfferWithModel(
       { client: new FakeLlmClient([{ ...usOnly, cv }]) },
       withVariants,

@@ -1,4 +1,11 @@
-import { FakeLlmClient, LlmBudget, type ModelDraft, type ModelScore } from "@job-radar/core";
+import {
+  NO_ELIGIBILITY_SIGNALS,
+  FakeLlmClient,
+  LlmBudget,
+  type ModelDraft,
+  type ModelScore,
+  uniformSubScores,
+} from "@job-radar/core";
 import { listDrafts, llmUsageStore, offerTimeline, upsertSource } from "@job-radar/db";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -16,21 +23,19 @@ const draft = (message: string): ModelDraft => ({
   screening_answers: [],
   suggested_rate: { amount: 90, currency: "EUR", period: "hour", reasoning: "Within your target." },
   verify_before_sending: [],
+  claims: [],
   company_facts_used: [],
 });
 
 const score = (overall: number): ModelScore => ({
   overall,
-  skills_fit: 90,
-  seniority_fit: 85,
-  rate_fit: 70,
-  location_fit: 90,
-  engagement_fit: 85,
-  rationale: "Strong fit with your agentic RAG experience.",
+  reasons: [],
+  summary: "Strong fit with your agentic RAG experience.",
   red_flags: [],
   service_lines: ["agentic-rag"],
+  ...uniformSubScores(overall),
   is_leadership: false,
-  eligibility: { restricted_to: [], owner_eligible: true },
+  eligibility: { ...NO_ELIGIBILITY_SIGNALS, restricted_to: [] },
   company: { stage: "seed", engineering_team_size: 8 },
 });
 

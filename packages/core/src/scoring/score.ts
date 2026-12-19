@@ -5,6 +5,9 @@ import type { CompanyProfileForPrompt } from "../research/prompt";
 import type { CompanyProfile } from "../research/schema";
 import { SCORING_SYSTEM, buildScoringPrompt, type LearnedForPrompt } from "./prompt";
 import type { CvVariant } from "../profile/variants";
+import { withCvEvidence } from "./recruiter";
+import { withCheckedQuotes } from "./reasons";
+import { offerQuoteText } from "./rules";
 import { modelScoreSchema, modelScoreWithCvSchema, type ModelScore } from "./schema";
 
 /** Asks the model for a structured score. Hard rules are applied afterwards (rules.ts). */
@@ -25,7 +28,16 @@ export async function scoreOfferWithModel(
     schema: variants.length ? modelScoreWithCvSchema : modelScoreSchema,
     schemaName: "offer_score",
   });
-  return { score: knownVariantOnly(res.value, variants), model: res.model, attempts: res.attempts };
+  return {
+    // Must-have evidence, reason quotes and red-flag quotes are checked against their source.
+    score: withCheckedQuotes(
+      withCvEvidence(knownVariantOnly(res.value, variants), profile.cv),
+      offerQuoteText({ ...offer, location: offer.location ?? null }),
+      profile.cv,
+    ),
+    model: res.model,
+    attempts: res.attempts,
+  };
 }
 
 /** Drops a recommendation that names no existing variant; the score itself is kept. */

@@ -1,4 +1,4 @@
-import { ashbyAdapter, greenhouseAdapter, leverAdapter } from "./adapters/ats";
+import { ashbyAdapter, greenhouseAdapter, leverAdapter, workableAdapter } from "./adapters/ats";
 import { remoteOkAdapter, weWorkRemotelyAdapter } from "./adapters/feeds";
 import { darwinAdapter } from "./adapters/darwin";
 import { emailAlertsAdapter } from "./adapters/email";
@@ -14,6 +14,7 @@ export const adapters: Record<string, SourceAdapter> = {
   greenhouse: greenhouseAdapter,
   lever: leverAdapter,
   ashby: ashbyAdapter,
+  workable: workableAdapter,
   hn_hiring: hnHiringAdapter,
   remoteok: remoteOkAdapter,
   weworkremotely: weWorkRemotelyAdapter,

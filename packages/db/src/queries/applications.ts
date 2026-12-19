@@ -10,10 +10,13 @@ import {
   offers,
   scores,
   stageTransitions,
+  type ApplyReason,
   type BuiltinStage,
+  type ContactType,
   type TransitionSource,
 } from "../schema";
 import { addTimelineEvent } from "./timeline";
+import { advanceTargetOnApplication } from "./companies";
 
 export type Application = typeof applications.$inferSelect;
 export type StageTransition = typeof stageTransitions.$inferSelect;
@@ -104,6 +107,12 @@ export function createApplication(
     at?: Date;
     /** The CV sent (cv-variants D5): a variant, or { id: "master" }; omitted means unknown. */
     cv?: CvSent | null;
+    /** Who recorded it when it was not the app, e.g. "claude-desktop" (mcp-server D5). */
+    via?: string;
+    /** Human contact made (apply-with-context D3); omitted means not recorded. */
+    contactType?: ContactType | null;
+    /** Why the owner applied despite the recruiter view (D2); omitted when not asked. */
+    applyReason?: ApplyReason | null;
   },
 ): Application {
   return db.transaction((tx) => {
@@ -130,6 +139,8 @@ export function createApplication(
         lastActivityAt: at,
         cvVariant: input.cv?.id ?? null,
         cvVariantName: input.cv?.name ?? null,
+        contactType: input.contactType ?? null,
+        applyReason: input.applyReason ?? null,
       })
       .returning()
       .get();
@@ -143,6 +154,8 @@ export function createApplication(
       })
       .run();
     tx.update(offers).set({ updatedAt: at }).where(eq(offers.id, input.offerId)).run();
+    // A researching or contacted target moves to in process (target-companies D6).
+    advanceTargetOnApplication(tx, input.offerId);
     // A positive signal for learning (offer-feedback spec).
     tx.insert(offerFeedback)
       .values({ offerId: input.offerId, kind: "applied", createdAt: at })
@@ -154,7 +167,12 @@ export function createApplication(
       message: input.sentDraftId
         ? `Marked as applied (sent draft #${input.sentDraftId})`
         : "Marked as applied",
-      data: { sentDraftId: input.sentDraftId ?? null },
+      data: {
+        sentDraftId: input.sentDraftId ?? null,
+        ...(input.contactType ? { contactType: input.contactType } : {}),
+        ...(input.applyReason ? { applyReason: input.applyReason } : {}),
+        ...(input.via ? { via: input.via } : {}),
+      },
       at,
     });
     return app;
@@ -218,6 +236,81 @@ export function setApplicationCv(db: Db, applicationId: number, cv: CvSent | nul
   });
 }
 
+export const CONTACT_LABELS: Record<ContactType, string> = {
+  none: "None",
+  recruiter: "Recruiter contacted",
+  hiring_manager: "Hiring manager contacted",
+  referral: "Referral",
+};
+
+export const APPLY_REASON_LABELS: Record<ApplyReason, string> = {
+  referral: "Referral",
+  contact_inside: "Contact inside",
+  deliberate_bet: "Deliberate bet",
+};
+
+/**
+ * An application lacks the details Job Radar learns from (apply-with-context D4): no contact,
+ * or no CV sent when CV variants exist.
+ */
+export function missingDetails(
+  app: { contactType: string | null; cvVariant: string | null },
+  variantsExist: boolean,
+): boolean {
+  return !app.contactType || (variantsExist && !app.cvVariant);
+}
+
+/** Open applications (not in a closing stage) missing their details, for the dashboard (D4). */
+export function countOpenMissingDetails(db: Db, variantsExist: boolean): number {
+  const closing = new Set<string>([
+    ...CLOSING_STAGES,
+    ...db
+      .select({ key: customStages.key })
+      .from(customStages)
+      .where(eq(customStages.isClosing, true))
+      .all()
+      .map((s) => s.key),
+  ]);
+  return db
+    .select({
+      stage: applications.stage,
+      contactType: applications.contactType,
+      cvVariant: applications.cvVariant,
+    })
+    .from(applications)
+    .all()
+    .filter((a) => !closing.has(a.stage) && missingDetails(a, variantsExist)).length;
+}
+
+/** Changes the contact recorded on an application, with a timeline entry (apply-with-context D3). */
+export function setApplicationContact(
+  db: Db,
+  applicationId: number,
+  contactType: ContactType | null,
+): Application {
+  return db.transaction((tx) => {
+    const app = tx.select().from(applications).where(eq(applications.id, applicationId)).get();
+    if (!app) throw new Error(`Application ${applicationId} not found`);
+    if ((app.contactType ?? null) === contactType) return app;
+    const updated = tx
+      .update(applications)
+      .set({ contactType, updatedAt: new Date() })
+      .where(eq(applications.id, applicationId))
+      .returning()
+      .get();
+    addTimelineEvent(tx, {
+      offerId: app.offerId,
+      applicationId,
+      kind: "contact",
+      message: contactType
+        ? `Contact changed to ${CONTACT_LABELS[contactType]}`
+        : "Contact cleared",
+      data: { contactType },
+    });
+    return updated;
+  });
+}
+
 export function moveStage(
   db: Db,
   applicationId: number,
@@ -230,6 +323,8 @@ export function moveStage(
     emailId?: number | null;
     /** The portal application row that made this change (mygreenhouse-source D4). */
     portalApplicationId?: number | null;
+    /** Who made the change when it was not the app, e.g. "claude-desktop" (mcp-server D5). */
+    via?: string;
   } = {},
 ): Application {
   const stages = listStages(db);
@@ -282,6 +377,7 @@ export function moveStage(
           : options.source === "greenhouse"
             ? { source: "greenhouse", portalApplicationId: options.portalApplicationId ?? null }
             : {}),
+        ...(options.via ? { via: options.via } : {}),
       },
       at,
     });

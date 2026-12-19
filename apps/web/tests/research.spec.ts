@@ -1,9 +1,11 @@
 import { expect, test } from "@playwright/test";
+import { openFold } from "./folds";
 
 test("researches a company from an offer and shows sourced facts", async ({ page }) => {
   // Dismissed in learning.spec.ts, so it is only listed with the dismissed filter.
   await page.goto("/offers?triage=dismissed");
   await page.getByRole("link", { name: "Web3 Backend Engineer" }).click();
+  await openFold(page, "company");
   const card = page.getByTestId("company-card");
   await expect(card).toContainText("Not researched yet");
   await card.getByRole("button", { name: "Research company" }).click();
@@ -37,6 +39,7 @@ test("manual research at the daily cap shows the limit", async ({ page }) => {
   try {
     await page.goto("/offers");
     await page.getByRole("link", { name: "PHP Maintainer" }).click();
+    await openFold(page, "company");
     await page
       .getByTestId("company-card")
       .getByRole("button", { name: /Research company|Refresh|Retry/ })

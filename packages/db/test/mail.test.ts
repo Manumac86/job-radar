@@ -26,7 +26,7 @@ import {
   updateApplicationEmail,
   updateMailAccount,
 } from "../src/index";
-import { memoryDb, seedOffer, seedSource } from "./helpers";
+import { memoryDb, seedOffer, seedOfferSql, seedSource } from "./helpers";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -62,7 +62,7 @@ describe("application-emails migration", () => {
     const first = openDatabase({ path, migrate: false });
     migrate(first, { migrationsFolder: old });
     seedSource(first);
-    const offer = seedOffer(first);
+    const offer = seedOfferSql(first);
     // Rows written the way a 0004 install wrote them (no source / email_id columns yet).
     const appId = Number(
       first.$client

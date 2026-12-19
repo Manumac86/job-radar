@@ -16,7 +16,7 @@ import {
   transitionsFor,
   updatePortalApplication,
 } from "../src/index";
-import { memoryDb, seedOffer, seedSource } from "./helpers";
+import { memoryDb, seedOffer, seedOfferSql, seedSource } from "./helpers";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -44,7 +44,7 @@ describe("migration 0007_mygreenhouse", () => {
     const first = openDatabase({ path, migrate: false });
     migrate(first, { migrationsFolder: old });
     seedSource(first);
-    const offer = seedOffer(first);
+    const offer = seedOfferSql(first);
     const app = {
       id: Number(
         first.$client

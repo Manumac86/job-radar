@@ -7,7 +7,15 @@ import { normalizeSourceUrl } from "../research/urls";
 import type { CompanyProfile } from "../research/schema";
 import { groundDraft } from "./grounding";
 import { buildDraftPrompt, draftingSystem } from "./prompt";
-import { DEFAULT_MAX_WORDS, modelDraftSchema, wordCount, type ModelDraft } from "./schema";
+import {
+  DEFAULT_MAX_WORDS,
+  LONG_ANSWER_CHARS,
+  SHORT_ANSWER_CHARS,
+  asksForLonger,
+  draftSchemaFor,
+  wordCount,
+  type ModelDraft,
+} from "./schema";
 
 export interface DraftOptions {
   instruction?: string | null;
@@ -82,7 +90,9 @@ export async function draftApplication(
   options: DraftOptions = {},
 ): Promise<{ draft: ModelDraft; model: string; attempts: number }> {
   const maxWords = options.maxWords ?? DEFAULT_MAX_WORDS;
-  const schema = modelDraftSchema.refine((d) => wordCount(d.message) <= maxWords + 15, {
+  // Screening answers stay short unless the instruction asks for more (D4).
+  const answerChars = asksForLonger(options.instruction) ? LONG_ANSWER_CHARS : SHORT_ANSWER_CHARS;
+  const schema = draftSchemaFor(answerChars).refine((d) => wordCount(d.message) <= maxWords + 15, {
     message: `message must be at most ${maxWords} words`,
     path: ["message"],
   });
@@ -94,7 +104,20 @@ export async function draftApplication(
     schema,
     schemaName: "application_draft",
   });
-  const trusted = [profile.cv, JSON.stringify(profile.preferences)];
+  // Only preferences that describe the owner count as facts: settings such as thresholds,
+  // caps, the penalty or the score weights are numbers about Job Radar, not about the owner.
+  const p = profile.preferences;
+  const trusted = [
+    profile.cv,
+    JSON.stringify({
+      owner: p.owner,
+      target_roles: p.target_roles,
+      skills: p.skills,
+      service_lines: p.service_lines,
+      engagement: p.engagement,
+      rates: p.rates,
+    }),
+  ];
   // Figures from the company profile (a round's amount, a team size) are sourced facts too.
   const companyText = options.company ? JSON.stringify(options.company.profile) : "";
   const grounded = groundDraft(

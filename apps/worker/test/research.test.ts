@@ -1,4 +1,6 @@
+import { normalizeRedFlags } from "@job-radar/core";
 import {
+  NO_ELIGIBILITY_SIGNALS,
   FakeLlmClient,
   FakeResearchClient,
   LlmBudget,
@@ -8,6 +10,7 @@ import {
   emptyCompanyProfile,
   normalizeSourceUrl,
   type ModelScore,
+  uniformSubScores,
 } from "@job-radar/core";
 import {
   createApplication,
@@ -45,16 +48,13 @@ function fakeReader(): PageReader {
 
 const leadershipScore = (): ModelScore => ({
   overall: 85,
-  skills_fit: 85,
-  seniority_fit: 85,
-  rate_fit: 50,
-  location_fit: 85,
-  engagement_fit: 80,
-  rationale: "Strong leadership fit.",
+  reasons: [],
+  summary: "Strong leadership fit.",
   red_flags: [],
   service_lines: [],
+  ...uniformSubScores(85),
   is_leadership: true,
-  eligibility: { restricted_to: [], owner_eligible: true },
+  eligibility: { ...NO_ELIGIBILITY_SIGNALS, restricted_to: [] },
   company: { stage: "unknown", engineering_team_size: null },
 });
 
@@ -221,7 +221,9 @@ describe("ResearchService", () => {
     await s.research.idle();
     await s.scoring.idle();
     const latest = scoreHistory(s.db, s.offer.id)[0];
-    expect(latest?.redFlags).toContain("company stage above target");
+    expect(normalizeRedFlags(latest?.redFlags).map((f) => f.text)).toContain(
+      "company stage above target",
+    );
     const scoringPrompt = s.client.requests.at(-1)?.prompt ?? "";
     expect(scoringPrompt).toContain("Company profile (facts from public sources");
     expect(scoringPrompt).toContain("Series D");

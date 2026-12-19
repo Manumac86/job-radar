@@ -53,6 +53,13 @@ export const personInputSchema = z.object({
   phone: optionalText(200),
   other: optionalText(200),
   note: optionalText(1000),
+  /** Who they are to the search (company-people-outreach D1); "" is not set. */
+  kind: z
+    .preprocess(
+      (v) => (v === "" ? null : v),
+      z.enum(["decision_maker", "recruiter", "peer", "other"]).nullable(),
+    )
+    .optional(),
 });
 
 export type PersonInput = z.input<typeof personInputSchema>;

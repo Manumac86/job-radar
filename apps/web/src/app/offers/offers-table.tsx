@@ -2,8 +2,10 @@
 
 import { createColumnHelper, tableFeatures, useTable } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { cn } from "cn";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useTransition } from "react";
 import { ScoreBadge } from "@/components/score-badge";
 import { Badge } from "@/components/ui/badge";
 import { STATUS_BADGE_CLASSES, STATUS_LABELS, type OfferStatus } from "@/lib/offer-status";
@@ -23,7 +25,11 @@ import {
   REMOTE_LABELS,
   type RateFields,
 } from "@/lib/format";
+import type { EligibilityStatus } from "@job-radar/core/eligibility";
+import { EligibilityBadge } from "@/components/eligibility-badge";
 import { OfferLink } from "./offer-link";
+import { setOffersPageSize } from "./page-size-action";
+import { OFFERS_PAGE_SIZES } from "@/lib/offers-page-size";
 
 export interface OfferRow extends RateFields {
   id: number;
@@ -40,7 +46,12 @@ export interface OfferRow extends RateFields {
   status: OfferStatus;
   /** Pipeline stage label; empty without an application. */
   pipeline: string;
+  /** Work eligibility of the latest score; null until it is checked. */
+  eligibility: EligibilityStatus | null;
 }
+
+/** Only statuses worth a mark in a row: "eligible" is the quiet default. */
+const flagged = (e: EligibilityStatus | null): e is EligibilityStatus => !!e && e !== "eligible";
 
 const features = tableFeatures({});
 const helper = createColumnHelper<typeof features, OfferRow>();
@@ -86,7 +97,7 @@ const columns = helper.columns([
         <div className="min-w-56">
           <OfferLink
             id={o.id}
-            className="font-display text-[1.0625rem] leading-[1.2] font-normal decoration-flashlight hover:underline"
+            className="font-display text-[1.0625rem] leading-[1.2] font-normal decoration-link hover:underline"
           >
             {o.title}
           </OfferLink>
@@ -94,6 +105,9 @@ const columns = helper.columns([
             {o.companyName} · {ENGAGEMENT_LABELS[o.engagementType] ?? o.engagementType} ·{" "}
             {REMOTE_LABELS[o.remotePolicy] ?? o.remotePolicy}
           </div>
+          {flagged(o.eligibility) ? (
+            <EligibilityBadge status={o.eligibility} className="mt-1" />
+          ) : null}
         </div>
       );
     },
@@ -166,8 +180,25 @@ export function OffersTable({
     return `${pathname}?${next.toString()}`;
   };
   const pages = Math.max(1, Math.ceil(total / pageSize));
+  const router = useRouter();
+  const [resizing, startResize] = useTransition();
+  /** A new size starts again on page 1 (A-0074); the box keeps its height, more rows scroll. */
+  const choosePageSize = (size: number) =>
+    startResize(async () => {
+      await setOffersPageSize(size);
+      const next = new URLSearchParams(params.toString());
+      next.delete("page");
+      const q = next.toString();
+      router.push(q ? `${pathname}?${q}` : pathname);
+      router.refresh();
+    });
   return (
-    <div className="rounded-md border bg-card">
+    // At desktop width the table takes the height left in the window (A-0068): the page does not
+    // scroll, the rows do, inside the box. Below 16rem left the column scrolls instead.
+    <div
+      data-fill-window
+      className="rounded-md border bg-card md:flex md:min-h-[16rem] md:flex-1 md:flex-col"
+    >
       {/* Below md: one ruled two-line entry per offer instead of a clipped wide table. */}
       <ol className="divide-y md:hidden" aria-label="Offers">
         {data.length ? (
@@ -184,7 +215,7 @@ export function OffersTable({
               <div className="min-w-0 flex-1">
                 <OfferLink
                   id={o.id}
-                  className="font-display text-[1.0625rem] leading-[1.2] font-normal decoration-flashlight hover:underline"
+                  className="font-display text-[1.0625rem] leading-[1.2] font-normal decoration-link hover:underline"
                 >
                   {o.title}
                 </OfferLink>
@@ -201,6 +232,7 @@ export function OffersTable({
                     {STATUS_LABELS[o.status]}
                   </Badge>
                   {o.pipeline ? <span className="text-muted-foreground">{o.pipeline}</span> : null}
+                  {flagged(o.eligibility) ? <EligibilityBadge status={o.eligibility} /> : null}
                 </div>
               </div>
             </li>
@@ -211,14 +243,23 @@ export function OffersTable({
           </li>
         )}
       </ol>
-      <Table data-testid="offers-table" className="hidden md:table">
+      {/* The box keeps its height whatever the page size, so the pager stays put: rows that do
+          not fit scroll down inside it, wide rows scroll sideways instead of wrapping. */}
+      <Table
+        data-testid="offers-table"
+        className="hidden md:table"
+        containerClassName="hidden min-h-0 flex-1 overflow-auto md:block"
+      >
         <TableHeader>
           {table.getHeaderGroups().map((group) => (
             <TableRow key={group.id}>
               {group.headers.map((header) => (
                 <TableHead
                   key={header.id}
-                  className={header.column.id === "rate" ? "text-right" : undefined}
+                  className={cn(
+                    "sticky top-0 z-10 bg-card",
+                    header.column.id === "rate" && "text-right",
+                  )}
                 >
                   {header.isPlaceholder ? null : <table.FlexRender header={header} />}
                 </TableHead>
@@ -233,14 +274,8 @@ export function OffersTable({
                 {row.getAllCells().map((cell) => (
                   <TableCell
                     key={cell.id}
-                    // Cells default to nowrap; let long titles wrap so the table fits the page.
-                    className={
-                      cell.column.id === "title"
-                        ? "w-full whitespace-normal"
-                        : cell.column.id === "rate"
-                          ? "text-right"
-                          : undefined
-                    }
+                    // Cells stay on one line; a wide row scrolls sideways inside the table.
+                    className={cell.column.id === "rate" ? "text-right" : undefined}
                   >
                     <table.FlexRender cell={cell} />
                   </TableCell>
@@ -256,19 +291,40 @@ export function OffersTable({
           )}
         </TableBody>
       </Table>
-      {pages > 1 ? (
-        <div className="flex items-center justify-between border-t px-3 py-2 text-sm text-muted-foreground">
-          <span>
-            Page {page} of {pages}
-          </span>
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" asChild disabled={page <= 1}>
-              <Link href={pageHref(Math.max(1, page - 1))}>Previous</Link>
-            </Button>
-            <Button variant="outline" size="sm" asChild disabled={page >= pages}>
-              <Link href={pageHref(Math.min(pages, page + 1))}>Next</Link>
-            </Button>
+      {total > OFFERS_PAGE_SIZES[0] ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2 text-sm text-muted-foreground">
+          <div className="flex items-center gap-4">
+            {pages > 1 ? (
+              <span>
+                Page {page} of {pages}
+              </span>
+            ) : null}
+            <label className="flex items-center gap-2">
+              Per page
+              <select
+                value={pageSize}
+                disabled={resizing}
+                onChange={(e) => choosePageSize(Number(e.target.value))}
+                className="h-8 rounded-md border bg-background px-2 text-sm text-foreground tabular-nums"
+              >
+                {OFFERS_PAGE_SIZES.map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
+          {pages > 1 ? (
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" asChild disabled={page <= 1}>
+                <Link href={pageHref(Math.max(1, page - 1))}>Previous</Link>
+              </Button>
+              <Button variant="outline" size="sm" asChild disabled={page >= pages}>
+                <Link href={pageHref(Math.min(pages, page + 1))}>Next</Link>
+              </Button>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

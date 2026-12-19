@@ -1,8 +1,19 @@
-import { loadVariants, readProfileFiles } from "@job-radar/core/profile";
-import { getSource, listSources, listStages, staleCvRecommendationCount } from "@job-radar/db";
+import { cvCheckHash, loadVariants, readProfileFiles } from "@job-radar/core/profile";
+import { loadInterview } from "@job-radar/core";
+import { existsSync } from "node:fs";
+import {
+  cvChecksFor,
+  getSource,
+  listSources,
+  listStages,
+  repoRoot,
+  staleCvRecommendationCount,
+} from "@job-radar/db";
+import { claudeDesktopConfig } from "@/lib/claude-desktop";
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/page-header";
 import { db } from "@/lib/db";
+import { formatDate } from "@/lib/format";
 import { learningData } from "@/lib/learning";
 import { ExampleProfileNotice } from "@/components/example-profile-notice";
 import {
@@ -35,6 +46,7 @@ const TABS = [
   "general",
   "learning",
   "profile",
+  "interview",
   "email",
   "sources",
   "sessions",
@@ -60,6 +72,21 @@ export default async function SettingsPage({
   }
   const { prefs, errors } = readPreferences();
   const cvVariants = loadVariants(profileDir());
+  const interview = loadInterview(profileDir());
+  // cv-checks D4: a stored check is out of date when the CV, the master CV or the stories change.
+  const stories = interview.bank.stories;
+  const checkHashes: Record<string, string> = {
+    master: cvCheckHash(files.cv, files.cv, stories),
+    ...Object.fromEntries(
+      cvVariants.variants.map((v) => [v.id, cvCheckHash(v.text, files.cv, stories)]),
+    ),
+  };
+  const cvChecks = Object.fromEntries(
+    Object.entries(cvChecksFor(d, checkHashes)).map(([id, row]) => [
+      id,
+      { checkedAt: formatDate(row.checkedAt, true), outOfDate: row.outOfDate, result: row.result },
+    ]),
+  );
   const [profileStatus, scoring, telegram, mailAccounts] = await Promise.all([
     workerFetch<ProfileStatus>("/profile/status"),
     workerFetch<ScoringStatus>("/scoring/status"),
@@ -76,7 +103,10 @@ export default async function SettingsPage({
       <ExampleProfileNotice show={usingExampleProfile()} />
       <SettingsTabs
         initialTab={initialTab}
+        interview={{ bank: interview.bank, text: interview.text, errors: interview.errors }}
+        claudeDesktop={claudeDesktopConfig(process.env, repoRoot(), existsSync("/.dockerenv"))}
         cv={files.cv}
+        cvChecks={cvChecks}
         validationErrors={errors}
         cvVariants={{
           variants: cvVariants.variants,

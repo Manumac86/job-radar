@@ -1,11 +1,15 @@
 // JOB_RADAR_TEST_MODE=1 (UI tests only): no network sources, no real LLM, no schedules.
 import {
+  NO_ELIGIBILITY_SIGNALS,
   FakeLlmClient,
   FakeResearchClient,
   SAMPLE_INTERVIEW_PREP,
   SAMPLE_LEARNING_OPS,
   SAMPLE_RESEARCH,
   normalizeSourceUrl,
+  type EligibilitySignals,
+  type ModelScore,
+  uniformSubScores,
 } from "@job-radar/core";
 import {
   registerAdapter,
@@ -40,6 +44,48 @@ function fakeMailbox(account: ImapAccount): ReadOnlyImap {
     async logout() {},
     close() {},
   };
+}
+
+/**
+ * Eligibility signals for fictional offers (work-eligibility 2.6), read from the offer block of
+ * the prompt like the real model would: sponsorship, relocation, a stated right-to-work
+ * requirement, a US or UK location, or a worldwide scope. Evidence quotes the matching sentence.
+ */
+export function testModeEligibility(prompt: string): EligibilitySignals {
+  const offerBlock = prompt.split("Offer to evaluate")[1] ?? "";
+  const sentences = offerBlock.split(/(?<=[.!?])\s+|\n/).map((x) => x.trim());
+  const quote = (re: RegExp) => sentences.filter((x) => re.test(x)).slice(0, 1);
+  const location = /^Location: (.*?);/m.exec(offerBlock)?.[1] ?? "";
+  const signals: EligibilitySignals = { ...NO_ELIGIBILITY_SIGNALS, restricted_to: [] };
+  const uk =
+    /\b(London|United Kingdom|UK)\b/.test(location) || /right to work in the UK/i.test(offerBlock);
+  const us = /\b(San Francisco|New York|United States|USA|, CA)\b/.test(location);
+  if (uk) signals.job_countries = ["United Kingdom"];
+  if (us) signals.job_countries = ["United States"];
+  if (/right to work in the UK/i.test(offerBlock)) signals.restricted_to = ["UK"];
+  if (/visa sponsorship (is )?available/i.test(offerBlock)) signals.sponsorship = "offered";
+  if (/relocation (support|package)/i.test(offerBlock)) signals.relocation_support = true;
+  if (/hire anywhere|work from anywhere/i.test(offerBlock)) signals.remote_scope = "worldwide";
+  // Like the real model: the sentence that supports the status, sponsorship first.
+  signals.evidence = [
+    ...quote(/sponsor|relocation/i),
+    ...quote(/right to work|anywhere|authori[sz]ed/i),
+  ].slice(0, 2);
+  return signals;
+}
+
+/**
+ * Fictional must-haves (recruiter-lens-fit 1.5): TypeScript, met with words from the example CV,
+ * and "Kubernetes in production", missing, when the offer mentions Kubernetes.
+ */
+export function testModeRequirements(prompt: string): ModelScore["critical_requirements"] {
+  const offerBlock = prompt.split("Offer to evaluate")[1] ?? "";
+  return [
+    { requirement: "TypeScript", status: "met", evidence: "TypeScript" },
+    ...(/kubernetes/i.test(offerBlock)
+      ? [{ requirement: "Kubernetes in production", status: "missing" as const, evidence: null }]
+      : []),
+  ];
 }
 
 /** With CV variants in the prompt, recommend the first one (cv-variants), like the real model. */
@@ -98,6 +144,7 @@ export function setupTestMode(): {
   researchClient: FakeResearchClient;
   newPageReader: () => PageReader;
   mailConnect: (account: ImapAccount) => ReadOnlyImap;
+  boardFetch: typeof fetch;
 } | null {
   if (!TEST_MODE) return null;
   registerAdapter(fakeAdapter);
@@ -125,39 +172,175 @@ export function setupTestMode(): {
                 engagement_type: "full-time",
                 compensation_text: null,
               }
-            : req.kind === "drafting"
-              ? {
-                  message:
-                    "Test-mode draft: I led the frontend of an agentic RAG analytics platform and would like to help.",
-                  screening_answers: [],
-                  suggested_rate: {
-                    amount: 90,
-                    currency: "EUR",
-                    period: "hour",
-                    reasoning: "Test mode.",
-                  },
-                  verify_before_sending: [],
-                }
-              : {
-                  overall: 84,
-                  skills_fit: 90,
-                  seniority_fit: 80,
-                  rate_fit: 50,
-                  location_fit: 90,
-                  engagement_fit: 80,
-                  rationale: "Test-mode score: strong overlap with your agentic RAG work.",
-                  red_flags: [],
-                  service_lines: ["agentic-rag"],
-                  is_leadership: false,
-                  eligibility: { restricted_to: [], owner_eligible: true },
-                  company: { stage: "unknown", engineering_team_size: null },
-                  ...testModeCv(req.prompt),
-                },
+            : req.schemaName === "story_suggestions"
+              ? testModeStories(req.prompt)
+              : req.schemaName === "cv_check"
+                ? testModeCvCheck(req.prompt)
+                : req.schemaName === "hiring_post"
+                  ? testModeHiringPost(req.prompt)
+                  : req.schemaName === "outreach_draft"
+                    ? {
+                        connection_note:
+                          "Hi [NAME], I build agentic RAG products in TypeScript and would value a short chat about your team.",
+                        message:
+                          "Hi [NAME],\n\nI lead frontend work on agentic RAG products and follow what your team ships. Would you have 15 minutes for a short call about where engineering is heading?\n\nThanks!",
+                        verify_before_sending: [],
+                      }
+                    : req.kind === "drafting"
+                      ? {
+                          message:
+                            "Test-mode draft: I led the frontend of an agentic RAG analytics platform and would like to help.",
+                          screening_answers: [],
+                          suggested_rate: {
+                            amount: 90,
+                            currency: "EUR",
+                            period: "hour",
+                            reasoning: "Test mode.",
+                          },
+                          verify_before_sending: [],
+                          claims: [
+                            {
+                              claim: "Led the frontend of an agentic RAG platform",
+                              cv_line: "RAG, LLM integration, evaluations",
+                            },
+                          ],
+                        }
+                      : {
+                          overall: 84,
+                          summary: "Test-mode score: strong overlap with your agentic RAG work.",
+                          // Quotes are checked against the offer and the CV like a real score (D2).
+                          reasons: [
+                            {
+                              text: "The offer asks for TypeScript, your main language.",
+                              source: "offer",
+                              quote: "TypeScript",
+                            },
+                            {
+                              text: "Your CV shows LLM work with evaluations.",
+                              source: "cv",
+                              quote: "LLM integration, evaluations",
+                            },
+                          ],
+                          red_flags: [],
+                          service_lines: ["agentic-rag"],
+                          // Sub-scores 79 and TypeScript met: Job Radar's weighted overall is 84.
+                          ...uniformSubScores(79),
+                          critical_requirements: testModeRequirements(req.prompt),
+                          is_leadership: false,
+                          eligibility: testModeEligibility(req.prompt),
+                          company: { stage: "unknown", engineering_team_size: null },
+                          ...testModeCv(req.prompt),
+                        },
   );
   return {
     llmClient,
     researchClient: new FakeResearchClient([], SAMPLE_RESEARCH),
     newPageReader: fakePageReader,
     mailConnect: fakeMailbox,
+    boardFetch: fakeBoardFetch,
+  };
+}
+
+/**
+ * Public job boards in test mode (ats-target-companies D3): a board whose slug starts with "gone"
+ * answers 404; any other answers with three fictional open roles, in every ATS's shape.
+ */
+const SCORED_TEXT = "Remote role building React and TypeScript product features with LLM tools.";
+
+const fakeBoardFetch = (async (input: string | URL | Request) => {
+  const url = String(input);
+  if (/\/gone[^/?]*(?:[/?]|$)/.test(url)) return new Response("not found", { status: 404 });
+  // Only the "jr-scored" board answers with roles the pre-filter accepts, so a UI test can follow
+  // a run through to scoring without filling the shared test database (gate 5 follow-up, A-0059).
+  const scored = url.includes("jr-scored");
+  const jobs = [1, 2, 3].map((n) => ({
+    id: `t${n}`,
+    title: `Fictional Engineer ${n}`,
+    shortcode: `T${n}`,
+    url: `https://jobs.example/t${n}`,
+    hostedUrl: `https://jobs.example/t${n}`,
+    absolute_url: `https://jobs.example/t${n}`,
+    jobUrl: `https://jobs.example/t${n}`,
+    text: `Fictional Engineer ${n}`,
+    location: { name: "Remote" },
+    content: scored ? `<p>${SCORED_TEXT}</p>` : "",
+    ...(scored ? { descriptionPlain: SCORED_TEXT } : {}),
+    updated_at: "2026-12-01T00:00:00Z",
+    publishedAt: "2026-12-01T00:00:00Z",
+    createdAt: 1764547200000,
+  }));
+  // Ashby reads the location as text.
+  const shaped = url.includes("ashbyhq")
+    ? jobs.map((j) => ({ ...j, location: "Remote", isRemote: true, employmentType: "FullTime" }))
+    : jobs;
+  const body = url.includes("lever.co") ? shaped : { jobs: shaped };
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+}) as typeof fetch;
+
+/**
+ * CV checks in test mode (cv-checks 3.1): one question per numbered bullet, with no figure, and
+ * no contradictions.
+ */
+function testModeCvCheck(prompt: string) {
+  const list = prompt.split("Checked CV")[0] ?? "";
+  return {
+    questions: [...list.matchAll(/^(\d+)\. /gm)].map((m) => ({
+      bullet: Number(m[1]),
+      question: "Which result did this work have, and for how many people?",
+    })),
+    // A variant titled "Frontend Lead" against the example master CV's "Full-Stack Engineer".
+    contradictions:
+      prompt.includes('Master CV (source "master")') &&
+      (prompt.split("Master CV (source")[0] ?? "").includes("Frontend Lead")
+        ? [
+            {
+              field: "title",
+              cv_quote: "Frontend Lead",
+              other_quote: "Full-Stack Engineer",
+              source: "master",
+              note: "Test mode: the master CV gives another title.",
+            },
+          ]
+        : [],
+  };
+}
+
+/**
+ * Hiring posts in test mode (linkedin-post-leads 3.1): "<Company> is hiring a <Title> and a
+ * <Title>, <location>." gives the company and its roles; "growing the <Company> engineering
+ * team" gives the company alone. Links in the text become application links.
+ */
+function testModeHiringPost(prompt: string) {
+  const hiring = /([A-Z][\w]*) is hiring (.+?)(?:, ([^.]+))?\./.exec(prompt);
+  const growing = /growing the ([A-Z][\w]*) /.exec(prompt);
+  const apply = /https:\/\/jobs\.[^\s<]+/.exec(prompt)?.[0] ?? null;
+  const titles = hiring?.[2]
+    ? hiring[2].split(/ and /).map((t) => t.replace(/^(a|an) /i, "").trim())
+    : [];
+  return {
+    company: hiring?.[1] ?? growing?.[1] ?? null,
+    company_website: null,
+    other_companies: false,
+    roles: titles.map((title, i) => ({
+      title,
+      location: hiring?.[3] ?? null,
+      apply_url: i === 0 ? apply : null,
+    })),
+  };
+}
+
+/** Test mode picks the first two stories in the prompt: one with a CV line, one with an invented one. */
+function testModeStories(prompt: string) {
+  const ids = [...prompt.matchAll(/^- id: (\S+)$/gm)].map((m) => m[1] ?? "");
+  const cvLine = /^- (.+)$/m.exec(prompt.split("Candidate CV")[1] ?? "")?.[1] ?? null;
+  return {
+    suggestions: ids.slice(0, 2).map((id, i) => ({
+      story_id: id,
+      requirement: i === 0 ? "Leads a migration under a deadline" : "Raises the testing bar",
+      cv_line: i === 0 ? cvLine : "Not a line of the CV.",
+    })),
   };
 }

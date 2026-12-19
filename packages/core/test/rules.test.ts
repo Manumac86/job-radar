@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  NO_ELIGIBILITY_SIGNALS,
   applyRules,
+  quoteAbout,
   classify,
   rateBelowMinimum,
   statedResidency,
   type ModelScore,
   type RuleInput,
+  uniformSubScores,
 } from "../src/index";
 import { loadSeedProfile } from "./seed-profile";
 
@@ -13,16 +16,13 @@ const prefs = loadSeedProfile().preferences;
 
 const model = (overrides: Partial<ModelScore> = {}): ModelScore => ({
   overall: 88,
-  skills_fit: 90,
-  seniority_fit: 85,
-  rate_fit: 50,
-  location_fit: 80,
-  engagement_fit: 80,
-  rationale: "Strong overlap with agentic RAG and Next.js work.",
+  summary: "Strong overlap with agentic RAG and Next.js work.",
+  reasons: [],
   red_flags: [],
   service_lines: ["agentic-rag"],
+  ...uniformSubScores(overrides.overall ?? 88),
   is_leadership: false,
-  eligibility: { restricted_to: [], owner_eligible: true },
+  eligibility: { ...NO_ELIGIBILITY_SIGNALS, restricted_to: [] },
   company: { stage: "unknown", engineering_team_size: null },
   ...overrides,
 });
@@ -47,23 +47,23 @@ describe("hard eligibility rules", () => {
     expect(r.overall).toBe(30);
     expect(r.modelOverall).toBe(88);
     expect(r.scoreClass).toBe("weak");
-    expect(r.redFlags).toContain("US residency required");
+    expect(r.redFlags.map((f) => f.text)).toContain("US right to work required");
   });
 
-  it("trusts the model's eligibility verdict too", () => {
+  it("caps on the model's restricted_to too", () => {
     const r = applyRules(
-      model({ eligibility: { restricted_to: ["US"], owner_eligible: false } }),
+      model({ eligibility: { ...NO_ELIGIBILITY_SIGNALS, restricted_to: ["US"] } }),
       offer(),
       prefs,
     );
     expect(r).toMatchObject({ overall: 30, capped: true });
-    expect(r.redFlags).toEqual(["US residency required"]);
+    expect(r.redFlags.map((f) => f.text)).toEqual(["US right to work required"]);
   });
 
   it("does not cap EU or Spain requirements for an EU-authorized owner", () => {
     expect(
       applyRules(
-        model({ eligibility: { restricted_to: ["EU", "Spain"], owner_eligible: true } }),
+        model({ eligibility: { ...NO_ELIGIBILITY_SIGNALS, restricted_to: ["EU", "Spain"] } }),
         offer(),
         prefs,
       ).overall,
@@ -80,7 +80,9 @@ describe("hard eligibility rules", () => {
       prefs,
     );
     expect(hourly.overall).toBe(30);
-    expect(hourly.redFlags).toContain("Rate below minimum (≈50 EUR/h < 55 EUR/h)");
+    expect(hourly.redFlags.map((f) => f.text)).toContain(
+      "Rate below minimum (≈50 EUR/h < 55 EUR/h)",
+    );
     expect(
       rateBelowMinimum({ min: 30_000, max: 35_000, currency: "EUR", period: "day" }, prefs),
     ).toBe("Rate below minimum (350 EUR/day < 400 EUR/day)");
@@ -101,20 +103,20 @@ describe("hard eligibility rules", () => {
       offer({ title: "CTO" }),
       prefs,
     );
-    expect(big.redFlags).toContain("company stage above target");
+    expect(big.redFlags.map((f) => f.text)).toContain("company stage above target");
     const seed = applyRules(
       model({ is_leadership: true, company: { stage: "seed", engineering_team_size: 6 } }),
       offer({ title: "CTO" }),
       prefs,
     );
-    expect(seed.redFlags).not.toContain("company stage above target");
+    expect(seed.redFlags.map((f) => f.text)).not.toContain("company stage above target");
     // Team size from YC company data is used when the model has none.
     const yc = applyRules(
       model({ is_leadership: true }),
       offer({ companyMeta: { team_size: 120 } }),
       prefs,
     );
-    expect(yc.redFlags).toContain("company stage above target");
+    expect(yc.redFlags.map((f) => f.text)).toContain("company stage above target");
   });
 
   it("classifies by the configured thresholds", () => {
@@ -161,7 +163,7 @@ describe("preferred regions", () => {
 
   it("gives no bonus to a capped offer or to other regions", () => {
     const capped = applyRules(
-      model({ overall: 90, eligibility: { restricted_to: ["Spain"], owner_eligible: false } }),
+      model({ overall: 90, eligibility: { ...NO_ELIGIBILITY_SIGNALS, restricted_to: ["US"] } }),
       offer({ location: "Madrid, Spain" }),
       spain,
     );
@@ -172,5 +174,47 @@ describe("preferred regions", () => {
       spain,
     );
     expect(other).toMatchObject({ overall: 74, regionBonus: 0, preferredRegion: null });
+  });
+});
+
+describe("red flags carry the offer's words (cited-generated-text D3)", () => {
+  it("a right-to-work flag takes the eligibility quote the rule already has", () => {
+    const r = applyRules(
+      model({
+        eligibility: {
+          ...model().eligibility,
+          restricted_to: ["US"],
+          evidence: ["Must be authorized to work in the US"],
+        },
+      }),
+      offer({ description: "Must be authorized to work in the US." }),
+      prefs,
+    );
+    expect(r.redFlags).toContainEqual({
+      text: "US right to work required",
+      quote: "Must be authorized to work in the US",
+    });
+  });
+
+  it("a model flag keeps its quote and rule-made flags without one have none", () => {
+    const r = applyRules(
+      model({ red_flags: [{ text: "On-call", quote: "on-call weekends" }] }),
+      offer(),
+      prefs,
+    );
+    expect(r.redFlags[0]).toEqual({ text: "On-call", quote: "on-call weekends" });
+  });
+});
+
+describe("each rule flag quotes only its own place (cited-generated-text D3)", () => {
+  it("gives the UK flag no quote when the only quote is about the US", () => {
+    expect(quoteAbout(["Must be authorized to work in the US"], "UK")).toBeNull();
+    expect(quoteAbout(["Must be authorized to work in the US"], "US")).toBe(
+      "Must be authorized to work in the US",
+    );
+    expect(quoteAbout(["Based in Canada or the US"], "US/Canada")).toBe(
+      "Based in Canada or the US",
+    );
+    expect(quoteAbout(["We serve business customers"], "US")).toBeNull();
   });
 });

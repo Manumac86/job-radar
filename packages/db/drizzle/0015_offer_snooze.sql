@@ -1,0 +1,1 @@
+ALTER TABLE `offers` ADD `snoozed_until` integer;

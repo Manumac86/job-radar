@@ -21,6 +21,7 @@ export interface NotificationView {
 
 const KIND_LABELS: Record<string, string> = {
   strong_match: "Strong match",
+  fresh_offer: "Fresh offer",
   interview_reminder: "Interview",
   session_expired: "Session",
   source_stopped: "Source",
@@ -94,6 +95,15 @@ export function NotificationList({
                     onClick={() => !n.read && start(() => markRead([n.id]))}
                   >
                     Open offer
+                  </Link>
+                ) : null}
+                {n.kind === "interview_reminder" ? (
+                  <Link
+                    href="/"
+                    className="ml-3 text-sm underline"
+                    onClick={() => !n.read && start(() => markRead([n.id]))}
+                  >
+                    Open Today
                   </Link>
                 ) : null}
               </div>

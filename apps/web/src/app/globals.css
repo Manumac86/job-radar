@@ -5,51 +5,58 @@
 @custom-variant dark (&:is(.dark *, .dark));
 
 /*
- * Star Atlas (surface brief src-app): light is the printed atlas plate, dark is the night chart.
- * One accent, the red-flashlight vermilion, owns every live state (selection, focus, the active
- * item, the primary action). Score is read as magnitude: dot size on one fixed ramp.
+ * Direction A, "Pass" (redesign D7), from the owner's site theme: a black stage with near-white
+ * ink, one blue for action and a lighter one for links and live state, pill buttons and 14 px
+ * cards. Adapted for daily use: 15 px body, secondary text at 4.5:1 or more, ok/warn/bad always
+ * with a word, a visible focus ring, and a light variant that follows the system theme.
  */
 :root {
-  --radius: 0.1875rem;
+  --radius: 0.625rem;
 
-  /* Plate: cool chart paper and navy ink. */
-  --background: #f3f5f8;
-  --foreground: #0e1730;
-  --card: #fbfcfd;
-  --card-foreground: #0e1730;
+  /* Light: a grey page, white cards, graphite ink. */
+  --background: #f5f5f7;
+  --foreground: #1d1d1f;
+  --card: #ffffff;
+  --card-foreground: #1d1d1f;
   --popover: #ffffff;
-  --popover-foreground: #0e1730;
-  --primary: #c2321a;
+  --popover-foreground: #1d1d1f;
+  --primary: #0071e3;
   --primary-foreground: #ffffff;
-  --secondary: #e4e9f1;
-  --secondary-foreground: #0e1730;
-  --muted: #e8ecf2;
-  --muted-foreground: #4b5670;
-  --accent: #e2e7ef;
-  --accent-foreground: #0e1730;
-  --destructive: #b3261e;
+  --secondary: #ececf0;
+  --secondary-foreground: #1d1d1f;
+  --muted: #ececf0;
+  --muted-foreground: #5e5e63;
+  --accent: #ececf0;
+  --accent-foreground: #1d1d1f;
+  --destructive: #d70015;
   --destructive-foreground: #ffffff;
-  --border: #cfd6e1;
-  --input: #c2cad8;
-  --ring: #c2321a;
+  --border: #e2e2e7;
+  --input: #c7c7cc;
+  --ring: #0066cc;
 
-  /* The one live accent (selection ring, active mark), kept apart from --primary for tints. */
-  --flashlight: #d63a1e;
+  /* Links and live state (selection, focus, the active item). */
+  --link: #0066cc;
 
-  /* Magnitude ramp (score class): ink weight, never a hue. */
-  --strong: #0e1730;
-  --possible: #3d4b6b;
-  --weak: #8791a6;
+  /* States, always shown with a word, never by colour alone. */
+  --ok: #1a7f37;
+  --warn: #8a5a00;
+  --warn-bg: #fff6e0;
+  --bad: #d70015;
+
+  /* Score classes: ink weight, never a hue. */
+  --strong: #1d1d1f;
+  --possible: #424245;
+  --weak: #6e6e73;
 
   /* Offer status annotations. */
-  --status-applied: #8a4f00;
-  --status-shortlisted: #1f3b8a;
-  --status-new: #4b5670;
-  --status-dismissed: #7d8699;
-  --status-filtered: #7d8699;
-  --status-archived: #7d8699;
+  --status-applied: #1a7f37;
+  --status-shortlisted: #0066cc;
+  --status-new: #424245;
+  --status-dismissed: #6e6e73;
+  --status-filtered: #6e6e73;
+  --status-archived: #6e6e73;
 
-  /* Data series (sources), validated for the plate. */
+  /* Data series (sources), validated for both grounds. */
   --series-1: #2a78d6;
   --series-2: #eb6834;
   --series-3: #1baf7a;
@@ -59,70 +66,73 @@
   --series-7: #6250d6;
   --series-8: #e34948;
   --series-other: #898781;
-  --chart-1: #1f3b8a;
-  --chart-2: #c2321a;
+  --chart-1: #0071e3;
+  --chart-2: #424245;
   --chart-3: #1baf7a;
   --chart-4: #eda100;
   --chart-5: #6250d6;
 
-  /* The rail is the night sky in both themes. */
-  --sidebar: #0a1021;
-  --sidebar-foreground: #c6cddc;
-  --sidebar-primary: #ff4d2e;
-  --sidebar-primary-foreground: #0a1021;
-  --sidebar-accent: #16233d;
-  --sidebar-accent-foreground: #f2f2e9;
-  --sidebar-border: #1d2a45;
-  --sidebar-ring: #ff4d2e;
+  --sidebar: #fbfbfd;
+  --sidebar-foreground: #424245;
+  --sidebar-primary: #0071e3;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #ececf0;
+  --sidebar-accent-foreground: #1d1d1f;
+  --sidebar-border: #e2e2e7;
+  --sidebar-ring: #0066cc;
 
-  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
-  --font-serif: "Spectral", ui-serif, Georgia, serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
   --tracking-normal: 0em;
   --spacing: 0.25rem;
-  --shadow-2xs: none;
-  --shadow-xs: none;
-  --shadow-sm: none;
-  --shadow: none;
-  --shadow-md: 0 8px 24px -12px rgb(10 16 33 / 0.28);
-  --shadow-lg: 0 12px 32px -12px rgb(10 16 33 / 0.32);
-  --shadow-xl: 0 16px 40px -16px rgb(10 16 33 / 0.36);
-  --shadow-2xl: 0 24px 56px -20px rgb(10 16 33 / 0.4);
+  /* A transparent shadow, not "none": "none" in a shadow list drops the focus ring with it. */
+  --shadow-2xs: 0 0 #0000;
+  --shadow-xs: 0 0 #0000;
+  --shadow-sm: 0 0 #0000;
+  --shadow: 0 0 #0000;
+  --shadow-md: 0 8px 24px -12px rgb(0 0 0 / 0.18);
+  --shadow-lg: 0 12px 32px -12px rgb(0 0 0 / 0.22);
+  --shadow-xl: 0 16px 40px -16px rgb(0 0 0 / 0.26);
+  --shadow-2xl: 0 24px 56px -20px rgb(0 0 0 / 0.3);
 }
 
 .dark {
-  /* Night chart: deep navy ground, indigo plates, chalk ink. */
-  --background: #0a1021;
-  --foreground: #f2f2e9;
-  --card: #16233d;
-  --card-foreground: #f2f2e9;
-  --popover: #1b2a47;
-  --popover-foreground: #f2f2e9;
-  --primary: #ff4d2e;
-  --primary-foreground: #0a1021;
-  --secondary: #22325a;
-  --secondary-foreground: #f2f2e9;
-  --muted: #121c33;
-  --muted-foreground: #a3adc2;
-  --accent: #22325a;
-  --accent-foreground: #f2f2e9;
-  --destructive: #ff6b5a;
-  --destructive-foreground: #0a1021;
-  --border: #2a3b5e;
-  --input: #34476b;
-  --ring: #ff4d2e;
-  --flashlight: #ff4d2e;
+  /* Dark: the black stage. */
+  --background: #000000;
+  --foreground: #f5f5f7;
+  --card: #161617;
+  --card-foreground: #f5f5f7;
+  --popover: #1d1d1f;
+  --popover-foreground: #f5f5f7;
+  --primary: #0071e3;
+  --primary-foreground: #ffffff;
+  --secondary: #1d1d1f;
+  --secondary-foreground: #f5f5f7;
+  --muted: #1d1d1f;
+  --muted-foreground: #a1a1a6;
+  --accent: #1d1d1f;
+  --accent-foreground: #f5f5f7;
+  --destructive: #ff453a;
+  --destructive-foreground: #000000;
+  --border: #2a2a2c;
+  --input: #3a3a3c;
+  --ring: #2997ff;
+  --link: #2997ff;
 
-  --strong: #f2f2e9;
-  --possible: #b8c1d6;
-  --weak: #6f7c97;
+  --ok: #30d158;
+  --warn: #ffd60a;
+  --warn-bg: #2a2306;
+  --bad: #ff453a;
 
-  --status-applied: #ffb36b;
-  --status-shortlisted: #a9bcff;
-  --status-new: #a3adc2;
-  --status-dismissed: #7a87a2;
-  --status-filtered: #7a87a2;
-  --status-archived: #7a87a2;
+  --strong: #f5f5f7;
+  --possible: #d2d2d7;
+  --weak: #a1a1a6;
+
+  --status-applied: #30d158;
+  --status-shortlisted: #2997ff;
+  --status-new: #d2d2d7;
+  --status-dismissed: #a1a1a6;
+  --status-filtered: #a1a1a6;
+  --status-archived: #a1a1a6;
 
   --series-1: #3987e5;
   --series-2: #d95926;
@@ -132,14 +142,20 @@
   --series-6: #0ca30c;
   --series-7: #9085e9;
   --series-8: #e66767;
-  --chart-1: #a9bcff;
-  --chart-2: #ff4d2e;
+  --chart-1: #2997ff;
+  --chart-2: #d2d2d7;
   --chart-3: #199e70;
   --chart-4: #c98500;
   --chart-5: #9085e9;
 
-  --sidebar: #060b18;
-  --sidebar-border: #162038;
+  --sidebar: #0b0b0c;
+  --sidebar-foreground: #d2d2d7;
+  --sidebar-primary: #0071e3;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #1d1d1f;
+  --sidebar-accent-foreground: #f5f5f7;
+  --sidebar-border: #2a2a2c;
+  --sidebar-ring: #2997ff;
 
   --shadow-md: 0 8px 24px -12px rgb(0 0 0 / 0.6);
   --shadow-lg: 0 12px 32px -12px rgb(0 0 0 / 0.65);
@@ -148,13 +164,13 @@
 }
 
 @theme inline {
-  --radius-sm: 0.125rem;
-  --radius-md: var(--radius);
-  --radius-lg: 0.25rem;
-  --radius-xl: 0.25rem;
-  --radius-2xl: 0.375rem;
-  --radius-3xl: 0.5rem;
-  --radius-4xl: 0.625rem;
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: var(--radius);
+  --radius-xl: 0.875rem;
+  --radius-2xl: 1rem;
+  --radius-3xl: 1.25rem;
+  --radius-4xl: 1.5rem;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -174,7 +190,11 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-flashlight: var(--flashlight);
+  --color-link: var(--link);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --color-bad: var(--bad);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -197,8 +217,9 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
-  --font-sans: var(--font-geist), "Geist", ui-sans-serif, system-ui, sans-serif;
-  --font-serif: var(--font-spectral), "Spectral", ui-serif, Georgia, serif;
+  /* Switzer when the owner's local copy is present (redesign D7), else Inter, committed (OFL). */
+  --font-sans: "Switzer", var(--font-inter), "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-inter), "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
   --tracking-tighter: -0.04em;
   --tracking-tight: -0.02em;
@@ -229,11 +250,12 @@
   }
   body {
     @apply bg-background font-sans text-foreground antialiased;
-    caret-color: var(--flashlight);
-    font-feature-settings: "ss01" 1;
+    font-size: 0.9375rem;
+    line-height: 1.45;
+    caret-color: var(--link);
   }
   ::selection {
-    background: color-mix(in oklab, var(--flashlight) 28%, transparent);
+    background: color-mix(in oklab, var(--link) 28%, transparent);
     color: inherit;
   }
   /* Figures line up in every table and count. */
@@ -245,17 +267,19 @@
     text-underline-offset: 0.2em;
     text-decoration-thickness: 1px;
   }
+  /* A visible ring on every control: 2 px link blue with an offset (redesign D7). */
   :focus-visible {
-    outline-color: var(--flashlight);
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
   }
 }
 
-/* The atlas's naming voice: Spectral light italic for titles and names, never for labels or data. */
+/* Inter Display for titles and figures: the optical-size axis at display size, tight tracking. */
 @utility font-display {
-  font-family: var(--font-serif);
-  font-style: italic;
-  font-weight: 400;
-  letter-spacing: -0.01em;
+  font-family: var(--font-display);
+  font-variation-settings: "opsz" 32;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
 @media (prefers-reduced-motion: reduce) {

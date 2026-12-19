@@ -1,9 +1,13 @@
+import { normalizeRedFlags } from "@job-radar/core";
 import {
+  NO_ELIGIBILITY_SIGNALS,
+  SCORING_VERSION,
   FakeLlmClient,
   LlmBudget,
   LlmUnavailableError,
   MemoryUsageStore,
   type ModelScore,
+  uniformSubScores,
 } from "@job-radar/core";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -16,6 +20,7 @@ import {
   setLearnedStatus,
   listNotifications,
   scoreHistory,
+  setScoreStatus,
   upsertSource,
   llmUsageStore,
 } from "@job-radar/db";
@@ -29,16 +34,13 @@ import { testContext } from "./helpers";
 
 const score = (overall: number, extra: Partial<ModelScore> = {}): ModelScore => ({
   overall,
-  skills_fit: 80,
-  seniority_fit: 80,
-  rate_fit: 50,
-  location_fit: 80,
-  engagement_fit: 80,
-  rationale: "Good overlap with the owner's agentic RAG work.",
+  reasons: [],
+  summary: "Good overlap with the owner's agentic RAG work.",
   red_flags: [],
   service_lines: ["agentic-rag"],
+  ...uniformSubScores(overall),
   is_leadership: false,
-  eligibility: { restricted_to: [], owner_eligible: true },
+  eligibility: { ...NO_ELIGIBILITY_SIGNALS, restricted_to: [] },
   company: { stage: "unknown", engineering_team_size: null },
   ...extra,
 });
@@ -92,7 +94,9 @@ function setup(
 describe("learned preferences in scoring", () => {
   it("sends only active preferences and keeps the hard cap", async () => {
     const s = setup([
-      score(95, { red_flags: ["Matches what you avoid: crypto and web3 companies"] }),
+      score(95, {
+        red_flags: [{ text: "Matches what you avoid: crypto and web3 companies", quote: null }],
+      }),
     ]);
     createLearnedPreference(s.db, { text: "Avoid crypto and web3 companies", polarity: "avoid" });
     const off = createLearnedPreference(s.db, { text: "Avoid agencies", polarity: "avoid" });
@@ -108,7 +112,7 @@ describe("learned preferences in scoring", () => {
     expect(s.client.requests[0]!.system).toContain("Matches what you avoid");
     // A prefer match never lifts an ineligible offer above the cap.
     expect(getOffer(s.db, id!)).toMatchObject({ score: 30 });
-    expect(scoreHistory(s.db, id!)[0]!.redFlags).toContain(
+    expect(normalizeRedFlags(scoreHistory(s.db, id!)[0]!.redFlags).map((f) => f.text)).toContain(
       "Matches what you avoid: crypto and web3 companies",
     );
   });
@@ -139,8 +143,14 @@ describe("scoring service", () => {
     expect(capped).toMatchObject({ score: 30, scoreClass: "weak" });
     expect(scoreHistory(s.db, usOnly[0]!)[0]).toMatchObject({
       modelOverall: 92,
-      redFlags: ["US residency required"],
+      redFlags: [{ text: "US right to work required", quote: null }],
+      scoringVersion: SCORING_VERSION,
+      eligibility: "not_eligible",
+      capReason: "right_to_work",
+      market: "unknown",
     });
+    expect(capped).toMatchObject({ eligibility: "not_eligible", market: "unknown" });
+    expect(getOffer(s.db, a!)).toMatchObject({ eligibility: "eligible" });
     expect(s.client.requests.every((r) => r.kind === "scoring" && r.model === "haiku")).toBe(true);
   });
 
@@ -216,6 +226,36 @@ describe("scoring service", () => {
     await request(app).post(`/offers/${id}/score`).expect(202);
     await s.scoring.idle();
     expect(getOffer(s.db, id!)).toMatchObject({ scoreStatus: "scored", scoreClass: "possible" });
+  });
+
+  // A-0073: Rescore on the offer page scores like any other scoring.
+  it("Rescore one offer keeps a scoring pause and waits for it to end", async () => {
+    const s = setup([
+      new LlmUnavailableError("Claude Code CLI is not authenticated.", "not_authenticated"),
+    ]);
+    const [paused, other] = s.ingest(2);
+    s.scoring.enqueue([paused!]);
+    await s.scoring.idle();
+    expect(s.scoring.isPaused()).toBe(true);
+    const app = createApp({ db: s.db, profile: s.profile, scoring: s.scoring });
+    const res = await request(app).post(`/offers/${other}/score`).expect(202);
+    expect(res.body).toMatchObject({ queued: false });
+    expect(res.body.pausedUntil).toEqual(expect.any(String));
+    await s.scoring.idle();
+    expect(s.scoring.isPaused()).toBe(true);
+    expect(s.client.requests).toHaveLength(1);
+    expect(getOffer(s.db, other!)?.scoreStatus).toBe("awaiting_score");
+  });
+
+  it("Rescore one offer refuses a filtered offer, which is never scored", async () => {
+    const s = setup([]);
+    const [id] = s.ingest(1);
+    setTriage(s.db, id!, "filtered", "keywords");
+    setScoreStatus(s.db, id!, "not_scored");
+    const app = createApp({ db: s.db, profile: s.profile, scoring: s.scoring });
+    const res = await request(app).post(`/offers/${id}/score`).expect(409);
+    expect(res.body.error).toMatch(/filtered/i);
+    expect(getOffer(s.db, id!)?.scoreStatus).toBe("not_scored");
   });
 
   it("budget usage is stored per day", () => {

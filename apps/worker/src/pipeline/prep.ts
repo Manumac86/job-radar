@@ -47,6 +47,8 @@ export class PrepService {
       budget: LlmBudget;
       notifier?: Notifier;
       research?: ResearchService;
+      /** Stories for the offer when its application reaches an interview stage (interview-story-bank D3). */
+      suggestStories?: (offerId: number) => Promise<unknown>;
     },
   ) {}
 
@@ -151,6 +153,12 @@ export class PrepService {
     if (!app) return null;
     const label = listStages(db).find((s) => s.key === app.stage)?.label ?? "";
     if (!isInterviewStage(app.stage, label)) return null;
+    // Stories are suggested at every interview stage unless the offer has some already.
+    this.deps
+      .suggestStories?.(app.offerId)
+      .catch((err: unknown) =>
+        log.warn("story suggestions skipped", { applicationId, error: errorMessage(err) }),
+      );
     if (latestInterviewPrep(db, app.id, app.stage)) return null;
     try {
       const prep = await this.generate(applicationId);

@@ -1,7 +1,7 @@
 // Public ATS job boards (design D5): Greenhouse, Lever and Ashby, for companies in companies.yaml.
 import type { NormalizedOfferInput } from "@job-radar/core";
 import { loadCompanies, type CompanyEntry } from "../companies";
-import type { SourceAdapter, SourceContext } from "../types";
+import type { AtsBoard, AtsBoardKind, SourceAdapter, SourceContext } from "../types";
 import { htmlToText, inferEngagement, inferRemotePolicy, regionsFrom, toDate } from "../util";
 
 // ---------- Greenhouse ----------
@@ -195,26 +195,108 @@ export function normalizeAshby(
   };
 }
 
+// ---------- Workable (ats-target-companies D4) ----------
+
+/**
+ * One job of Workable's documented public account endpoint
+ * (www.workable.com/api/accounts/<subdomain>?details=true, which redirects to its widget URL; fetch
+ * follows it). Fields checked on live boards in December 2026 (design D4);
+ * anything missing is left empty and hidden locations are skipped.
+ */
+interface WorkableJob {
+  title?: string;
+  shortcode?: string;
+  url?: string;
+  shortlink?: string;
+  application_url?: string;
+  employment_type?: string;
+  telecommuting?: boolean;
+  department?: string;
+  city?: string;
+  state?: string;
+  country?: string;
+  description?: string;
+  published_on?: string;
+  created_at?: string;
+  locations?: {
+    city?: string;
+    region?: string | null;
+    country?: string;
+    countryCode?: string;
+    hidden?: boolean;
+  }[];
+}
+
+export function normalizeWorkable(
+  company: CompanyEntry,
+  j: WorkableJob,
+  sourceId = "workable",
+): NormalizedOfferInput | null {
+  const url = j.url ?? j.shortlink ?? j.application_url;
+  if (!j.title?.trim() || !url) return null;
+  const shown = (j.locations ?? []).filter((l) => !l.hidden);
+  const places = shown.length
+    ? shown.map((l) => [l.city, l.region, l.country].filter(Boolean).join(", "))
+    : [[j.city, j.state, j.country].filter(Boolean).join(", ")];
+  const location = places.filter(Boolean).join(" / ") || null;
+  return {
+    sourceId,
+    externalId: `${company.slug}:${j.shortcode ?? url}`,
+    sourceUrl: url,
+    title: j.title.trim(),
+    companyName: company.name,
+    companyWebsite: company.website ?? null,
+    location,
+    remotePolicy: j.telecommuting ? "remote" : inferRemotePolicy(undefined, ...places),
+    regions: regionsFrom(...places),
+    engagementType: inferEngagement(j.employment_type, j.title),
+    compensation: null,
+    postedAt: toDate(j.published_on ?? j.created_at),
+    description: htmlToText(j.description ?? ""),
+    applyMethod: "ats",
+    applyUrl: j.application_url ?? url,
+    companyMeta: { ats: "workable", board: company.slug, team: j.department },
+    raw: { ...j, description: undefined },
+  };
+}
+
 // ---------- adapters ----------
+
+/** The entry an adapter normalizes with, from a board of the company list or the file. */
+function toEntry(b: AtsBoard): CompanyEntry {
+  return {
+    name: b.name,
+    ats: b.ats,
+    slug: b.slug,
+    website: b.website ?? undefined,
+    enabled: true,
+  } as CompanyEntry;
+}
 
 async function eachCompany(
   ctx: SourceContext,
-  ats: CompanyEntry["ats"],
+  ats: AtsBoardKind,
   fetchOne: (c: CompanyEntry) => Promise<NormalizedOfferInput[]>,
 ): Promise<NormalizedOfferInput[]> {
-  const companies = loadCompanies(ctx.dataDir).filter((c) => c.ats === ats);
-  if (!companies.length) ctx.log(`No ${ats} companies in data/profile/companies.yaml`);
+  // The company list drives polling (ats-target-companies D1); the file is only a fallback.
+  const companies: AtsBoard[] = ctx.atsBoards
+    ? ctx.atsBoards.list(ats)
+    : loadCompanies(ctx.dataDir).filter((c) => c.ats === ats);
+  if (!companies.length) ctx.log(`No company with a ${ats} board`);
   const out: NormalizedOfferInput[] = [];
   let failures = 0;
   for (const company of companies) {
     if (ctx.signal?.aborted) break;
     try {
-      const offers = await fetchOne(company);
+      const offers = await fetchOne(toEntry(company));
       ctx.log(`${company.name}: ${offers.length} open roles`);
+      ctx.atsBoards?.report(company, { openRoles: offers.length, error: null });
       out.push(...offers);
     } catch (err) {
       failures++;
-      ctx.log(`${company.name}: ${err instanceof Error ? err.message : String(err)}`);
+      const message = err instanceof Error ? err.message : String(err);
+      ctx.log(`${company.name}: ${message}`);
+      ctx.atsBoards?.report(company, { openRoles: null, error: message });
     }
   }
   if (companies.length && failures === companies.length) {
@@ -261,5 +343,20 @@ export const ashbyAdapter: SourceAdapter = {
       return data.jobs
         .filter((j) => j.isListed !== false)
         .map((j) => normalizeAshby(c, j, ctx.sourceId));
+    }),
+};
+
+export const workableAdapter: SourceAdapter = {
+  type: "workable",
+  label: "Workable job boards",
+  defaultIntervalMinutes: 360,
+  fetchOffers: (ctx) =>
+    eachCompany(ctx, "workable", async (c) => {
+      const data = await ctx.fetch.json<{ jobs?: WorkableJob[] }>(
+        `https://www.workable.com/api/accounts/${encodeURIComponent(c.slug)}?details=true`,
+      );
+      return (data.jobs ?? [])
+        .map((j) => normalizeWorkable(c, j, ctx.sourceId))
+        .filter((o): o is NormalizedOfferInput => o !== null);
     }),
 };

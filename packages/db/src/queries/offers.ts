@@ -3,6 +3,7 @@ import {
   asc,
   desc,
   eq,
+  gt,
   gte,
   getTableColumns,
   inArray,
@@ -10,6 +11,7 @@ import {
   isNull,
   like,
   lte,
+  notInArray,
   or,
   sql,
   type SQL,
@@ -23,6 +25,7 @@ import {
   offers,
   scores,
   sources,
+  type EligibilityValue,
   type EngagementType,
   type RemotePolicy,
   type ScoreClass,
@@ -30,6 +33,7 @@ import {
   type TriageState,
 } from "../schema";
 import { addTimelineEvent, type DbOrTx } from "./timeline";
+import { findCompanyByName } from "./companies";
 
 export type Offer = typeof offers.$inferSelect;
 export type NewOffer = typeof offers.$inferInsert;
@@ -81,11 +85,8 @@ export function upsertCompany(
     meta?: Record<string, unknown>;
   },
 ) {
-  const existing = db
-    .select()
-    .from(companies)
-    .where(eq(companies.normalizedName, input.normalizedName))
-    .get();
+  // A merged name lands on the company it was merged into (target-companies D5).
+  const existing = findCompanyByName(db, input.normalizedName);
   if (existing) {
     if ((input.website && !existing.website) || input.meta) {
       return (
@@ -152,7 +153,7 @@ export function findRecentDuplicate(
   normalizedTitle: string,
   since: Date,
 ): Offer | undefined {
-  return db
+  const found = db
     .select()
     .from(offers)
     .where(
@@ -164,6 +165,11 @@ export function findRecentDuplicate(
     )
     .orderBy(asc(offers.id))
     .get();
+  // A repost merged into another offer: new sightings go to the offer it was kept as
+  // (conversations-and-reposts D4).
+  if (found?.mergedInto)
+    return db.select().from(offers).where(eq(offers.id, found.mergedInto)).get() ?? found;
+  return found;
 }
 
 /** Inserts an offer with its first source link and a timeline entry, in one transaction. */
@@ -227,6 +233,8 @@ export interface TriageFeedback {
   note?: string | null;
   /** False when the owner chose "Don't learn from this". */
   learnable?: boolean;
+  /** Who made the change when it was not the app, e.g. "claude-desktop" (mcp-server D5). */
+  via?: string;
 }
 
 /**
@@ -243,7 +251,13 @@ export function setTriage(
   return db.transaction((tx) => {
     const offer = tx
       .update(offers)
-      .set({ triage, triageReason: reason ?? null, updatedAt: new Date() })
+      // A dismissed offer is no longer snoozed: no "Back from snooze" for it (redesign review).
+      .set({
+        triage,
+        triageReason: reason ?? null,
+        updatedAt: new Date(),
+        ...(triage === "dismissed" ? { snoozedUntil: null } : {}),
+      })
       .where(eq(offers.id, offerId))
       .returning()
       .get();
@@ -275,7 +289,7 @@ export function setTriage(
       offerId,
       kind: "triage_changed",
       message: reason ? `Marked ${triage}: ${reason}` : `Marked ${triage}`,
-      data: { triage },
+      data: { triage, ...(feedback.via ? { via: feedback.via } : {}) },
     });
     return offer;
   });
@@ -301,6 +315,8 @@ export function recordScore(db: Db, input: NewScore): Score {
       .set({
         score: score.overall,
         scoreClass: score.scoreClass,
+        eligibility: score.eligibility,
+        market: score.market,
         scoreStatus: "scored",
         scoreError: null,
         updatedAt: new Date(),
@@ -326,14 +342,98 @@ export function scoreHistory(db: Db, offerId: number): Score[] {
     .all();
 }
 
+/**
+ * Offers awaiting a score, in the order the queue takes them: never-scored offers first (new
+ * offers are not held behind a backfill), then rescores of offers with an application, then
+ * the rest by score, highest first (work-eligibility D6).
+ */
 export function offersAwaitingScore(db: Db, limit = 50): Offer[] {
   return db
     .select()
     .from(offers)
-    .where(and(eq(offers.scoreStatus, "awaiting_score"), sql`${offers.triage} <> 'filtered'`))
-    .orderBy(asc(offers.id))
+    .where(
+      and(
+        eq(offers.scoreStatus, "awaiting_score"),
+        sql`${offers.triage} <> 'filtered'`,
+        // Merged reposts are never scored (conversations-and-reposts D4).
+        isNull(offers.mergedInto),
+      ),
+    )
+    .orderBy(
+      sql`case when ${offers.score} is null then 0 when exists (select 1 from applications a where a.offer_id = ${offers.id}) then 1 else 2 end`,
+      desc(offers.score),
+      asc(offers.id),
+    )
     .limit(limit)
     .all();
+}
+
+/**
+ * The latest score of every offer whose latest score has at least this scoring version and the
+ * recruiter-lens sub-scores, for a
+ * recompute after a weight change (recruiter-lens-fit D4). Filtered offers are left out.
+ */
+export function latestScoresFromVersion(db: Db, version: number): Score[] {
+  return db
+    .select(getTableColumns(scores))
+    .from(scores)
+    .innerJoin(offers, eq(offers.id, scores.offerId))
+    .where(
+      and(
+        sql`${offers.triage} <> 'filtered'`,
+        gte(scores.scoringVersion, version),
+        isNotNull(scores.transferableFit),
+        sql`${scores.id} = (select s.id from scores s where s.offer_id = ${scores.offerId} order by s.created_at desc, s.id desc limit 1)`,
+      ),
+    )
+    .all();
+}
+
+/** The scoring version of an offer's latest score, or null when it was never scored. */
+export function latestScoringVersion(db: Db, offerId: number): number | null {
+  const row = db
+    .select({ v: scores.scoringVersion })
+    .from(scores)
+    .where(eq(scores.offerId, offerId))
+    .orderBy(desc(scores.createdAt), desc(scores.id))
+    .limit(1)
+    .get();
+  return row?.v ?? null;
+}
+
+/**
+ * Offers whose latest score has an older scoring version (work-eligibility D6): those with an
+ * application, then open ones by score, highest first. Filtered offers are left out.
+ */
+export function outdatedScoreOfferIds(
+  db: Db,
+  version: number,
+): { applied: number[]; open: number[] } {
+  const latestVersion = sql<number>`(select s.scoring_version from scores s where s.offer_id = ${offers.id} order by s.created_at desc, s.id desc limit 1)`;
+  const hasApplication = sql`exists (select 1 from applications a where a.offer_id = ${offers.id})`;
+  const outdated = and(
+    sql`${offers.triage} <> 'filtered'`,
+    sql`${latestVersion} < ${version}`,
+    isNull(offers.mergedInto),
+  );
+  const ids = (where: SQL | undefined) =>
+    db
+      .select({ id: offers.id })
+      .from(offers)
+      .where(where)
+      .orderBy(desc(offers.score), asc(offers.id))
+      .all()
+      .map((r) => r.id);
+  return {
+    applied: ids(and(outdated, hasApplication)),
+    open: ids(
+      and(
+        outdated,
+        sql`not ${hasApplication}`,
+        inArray(offers.triage, ["new", "shortlisted", "dismissed"]),
+      ),
+    ),
+  };
 }
 
 /** Open = not archived, not filtered and without an application. */
@@ -343,6 +443,7 @@ export function openOfferIds(db: Db): number[] {
     .from(offers)
     .where(
       and(
+        isNull(offers.mergedInto),
         inArray(offers.triage, ["new", "shortlisted", "dismissed"]),
         sql`not exists (select 1 from applications a where a.offer_id = ${offers.id})`,
       ),
@@ -402,18 +503,37 @@ export interface OfferFilters {
   offset?: number;
   /** Offers with an application: listed ("include", default) or left out ("exclude"). */
   applied?: "include" | "exclude";
+  /** Only offers with these eligibility statuses (work-eligibility D7). */
+  eligibility?: EligibilityValue[];
+  /**
+   * Offers that are not eligible or likely not eligible: listed ("include", default) or left
+   * out ("exclude", the list's "Show not eligible" off). An eligibility filter overrides it.
+   */
+  ineligible?: "include" | "exclude";
+  /**
+   * Offers snoozed past `now` (redesign D5): listed ("include", default), left out ("exclude",
+   * the list's default) or the only ones listed ("only").
+   */
+  snoozed?: "include" | "exclude" | "only";
+  /** The time snoozes are compared with; defaults to the current time. */
+  now?: Date;
 }
+
+/** Statuses the offers list hides while "Show not eligible" is off. */
+export const HIDDEN_ELIGIBILITY: EligibilityValue[] = ["not_eligible", "likely_not_eligible"];
 
 /** A listed offer with its application's pipeline stage (null without an application). */
 export type OfferListRow = Offer & { applicationStage: string | null };
 
 function offerWhere(f: OfferFilters): SQL | undefined {
-  const conditions: SQL[] = [];
+  // Offers merged into another as a repost are hidden everywhere (conversations-and-reposts D4).
+  const conditions: SQL[] = [isNull(offers.mergedInto)];
   if (f.scoreClass?.length) conditions.push(inArray(offers.scoreClass, f.scoreClass));
   if (f.triage?.length) conditions.push(inArray(offers.triage, f.triage));
   if (f.sourceId?.length) conditions.push(inArray(offers.sourceId, f.sourceId));
   if (f.engagementType?.length) conditions.push(inArray(offers.engagementType, f.engagementType));
   if (f.remotePolicy?.length) conditions.push(inArray(offers.remotePolicy, f.remotePolicy));
+  if (f.eligibility?.length) conditions.push(inArray(offers.eligibility, f.eligibility));
   if (f.minScore !== undefined) conditions.push(gte(offers.score, f.minScore));
   if (f.maxScore !== undefined) conditions.push(lte(offers.score, f.maxScore));
   if (f.minRate !== undefined) conditions.push(gte(offers.compMin, f.minRate));
@@ -435,14 +555,26 @@ function offerWhere(f: OfferFilters): SQL | undefined {
 export function listOffers(
   db: Db,
   f: OfferFilters = {},
-): { rows: OfferListRow[]; total: number; appliedHidden: number } {
+): {
+  rows: OfferListRow[];
+  total: number;
+  appliedHidden: number;
+  ineligibleHidden: number;
+  snoozedHidden: number;
+} {
   const base = offerWhere(f);
-  const where =
-    f.applied === "exclude"
-      ? base
-        ? and(base, isNull(applications.id))
-        : isNull(applications.id)
-      : base;
+  const notApplied = f.applied === "exclude" ? isNull(applications.id) : undefined;
+  // Offers without a status (not checked yet) are always listed.
+  const hideIneligible = f.ineligible === "exclude" && !f.eligibility?.length;
+  const eligibleEnough = hideIneligible
+    ? or(isNull(offers.eligibility), notInArray(offers.eligibility, HIDDEN_ELIGIBILITY))
+    : undefined;
+  const now = f.now ?? new Date();
+  const snoozedNow = and(isNotNull(offers.snoozedUntil), gt(offers.snoozedUntil, now));
+  const notSnoozed = or(isNull(offers.snoozedUntil), lte(offers.snoozedUntil, now));
+  const snooze =
+    f.snoozed === "exclude" ? notSnoozed : f.snoozed === "only" ? snoozedNow : undefined;
+  const where = and(base, notApplied, eligibleEnough, snooze);
   const dir = f.direction === "asc" ? asc : desc;
   const sortColumn = {
     score: offers.score,
@@ -471,10 +603,13 @@ export function listOffers(
       .get()?.n ?? 0;
   const total = count(where);
   const appliedHidden =
-    f.applied === "exclude"
-      ? count(base ? and(base, isNotNull(applications.id)) : isNotNull(applications.id))
-      : 0;
-  return { rows, total, appliedHidden };
+    f.applied === "exclude" ? count(and(base, eligibleEnough, isNotNull(applications.id))) : 0;
+  const ineligibleHidden = hideIneligible
+    ? count(and(base, notApplied, inArray(offers.eligibility, HIDDEN_ELIGIBILITY)))
+    : 0;
+  const snoozedHidden =
+    f.snoozed === "exclude" ? count(and(base, notApplied, eligibleEnough, snoozedNow)) : 0;
+  return { rows, total, appliedHidden, ineligibleHidden, snoozedHidden };
 }
 
 /**
@@ -624,4 +759,66 @@ export function applyHybridRegions(
     }
   }
   return { filtered, restored };
+}
+
+/**
+ * Snoozes an offer until a time (redesign D5): it keeps its triage state, leaves the offers to
+ * review until then, and its timeline records the snooze. No model is called.
+ */
+export function snoozeOffer(db: Db, offerId: number, until: Date): Offer {
+  return db.transaction((tx) => {
+    const offer = tx
+      .update(offers)
+      .set({ snoozedUntil: until, updatedAt: new Date() })
+      .where(eq(offers.id, offerId))
+      .returning()
+      .get();
+    if (!offer) throw new Error(`Offer ${offerId} not found`);
+    addTimelineEvent(tx, {
+      offerId,
+      kind: "snoozed",
+      message: `Snoozed until ${until.toISOString().slice(0, 10)}`,
+      data: { until: until.toISOString() },
+    });
+    return offer;
+  });
+}
+
+/** Ends a snooze now, with a timeline note. */
+export function unsnoozeOffer(db: Db, offerId: number): Offer {
+  return db.transaction((tx) => {
+    const offer = tx
+      .update(offers)
+      .set({ snoozedUntil: null, updatedAt: new Date() })
+      .where(eq(offers.id, offerId))
+      .returning()
+      .get();
+    if (!offer) throw new Error(`Offer ${offerId} not found`);
+    addTimelineEvent(tx, { offerId, kind: "unsnoozed", message: "Snooze ended" });
+    return offer;
+  });
+}
+
+/**
+ * The daily pass (redesign D5): offers whose snooze has run out get a "Back from snooze" note
+ * and their date cleared. Returns how many came back. The offers lists already include them
+ * from that time; this only writes the note.
+ */
+export function returnFromSnooze(db: Db, now = new Date()): number {
+  const due = db
+    .select({ id: offers.id })
+    .from(offers)
+    .where(and(isNotNull(offers.snoozedUntil), lte(offers.snoozedUntil, now)))
+    .all();
+  for (const { id } of due)
+    db.transaction((tx) => {
+      tx.update(offers).set({ snoozedUntil: null }).where(eq(offers.id, id)).run();
+      addTimelineEvent(tx, {
+        offerId: id,
+        kind: "back_from_snooze",
+        message: "Back from snooze",
+        at: now,
+      });
+    });
+  return due.length;
 }

@@ -1,7 +1,9 @@
 "use server";
 
 import { deleteVariant, loadVariants, saveVariant } from "@job-radar/core/profile";
+import { deleteCvCheck } from "@job-radar/db";
 import { revalidatePath } from "next/cache";
+import { db } from "@/lib/db";
 import { z } from "zod";
 import { profileDir } from "@/lib/profile";
 import { workerFetch } from "@/lib/worker";
@@ -34,6 +36,8 @@ export async function saveCvVariant(input: z.input<typeof variantInput>): Promis
 export async function deleteCvVariant(id: string): Promise<ActionResult> {
   const v = loadVariants(profileDir()).variants.find((x) => x.id === id);
   if (!v || !deleteVariant(profileDir(), id)) return { ok: false, error: "Variant not found" };
+  // Its last check goes too, so a new variant with the same id starts with none (A-0054 review).
+  deleteCvCheck(db(), id);
   return { ok: true, message: `Deleted "${v.name}"${await reload()}` };
 }
 
@@ -46,5 +50,22 @@ export async function refreshCvRecommendations(): Promise<ActionResult> {
   return {
     ok: true,
     message: `${r.data.queued} shortlisted offers queued for a new recommendation`,
+  };
+}
+
+/** Checks the master CV ("master") or a variant (cv-checks): one model call, on demand. */
+export async function checkCvDocument(id: string): Promise<ActionResult> {
+  const r = await workerFetch<{ result: { skipped: string | null } }>(
+    `/profile/cv-check/${encodeURIComponent(id)}`,
+    { method: "POST" },
+  );
+  if (!r.ok) return { ok: false, error: r.error };
+  revalidatePath("/settings");
+  return {
+    ok: true,
+    message:
+      r.data.result.skipped === "budget"
+        ? "Checked without the model: the daily budget is used up"
+        : "CV checked",
   };
 }

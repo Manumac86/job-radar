@@ -11,7 +11,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { Notifier } from "../src/notifier";
 import { createDigestIfDue } from "../src/notifications/digest";
-import { strongMatchNotification } from "../src/notifications/messages";
+import { freshOfferNotification, strongMatchNotification } from "../src/notifications/messages";
 import { HttpError } from "grammy";
 import { registerSecret } from "../src/log";
 import { TelegramService, telegramError } from "../src/notifications/telegram";
@@ -101,6 +101,31 @@ describe("Telegram alerts (mocked Bot API)", () => {
     expect(listNotifications(s.db)[0]?.telegramStatus).toBe("sent");
   });
 
+  it("sends a fresh-offer alert with the strong-match links, and holds it in quiet hours", async () => {
+    let now = new Date("2026-11-15T12:00:00Z"); // 12:00 Lisbon
+    const s = await setup(() => now);
+    const a = seedScoredOffer(s, 72);
+    s.notifier.notify(freshOfferNotification(a.offer, a.score));
+    s.notifier.notify(freshOfferNotification(a.offer, a.score));
+    await s.flush();
+    expect(sends(s.calls)).toHaveLength(1);
+    const text = String(sends(s.calls)[0]!.body["text"]);
+    expect(text).toContain(`<b>Fresh offer 72: Senior AI Engineer at ${a.offer.companyName}</b>`);
+    expect(text).toContain(`href="http://localhost:3000/offers/${a.offer.id}"`);
+    expect(text).toContain(`href="${getOffer(s.db, a.offer.id)!.sourceUrl}"`);
+    // During quiet hours (fresh-offer-alert spec, "During quiet hours"): held, then in the digest.
+    now = new Date("2026-11-15T23:30:00Z");
+    const b = seedScoredOffer(s, 70);
+    s.notifier.notify(freshOfferNotification(b.offer, b.score));
+    await s.flush(2);
+    expect(sends(s.calls)).toHaveLength(1);
+    const held = listNotifications(s.db).find((n) => n.offerId === b.offer.id);
+    expect(held?.telegramStatus).toBe("held");
+    now = new Date("2026-11-16T08:05:00Z");
+    expect(await s.telegram.flushHeld()).toBe(1);
+    expect(String(sends(s.calls)[1]!.body["text"])).toContain("Fresh offer 70");
+  });
+
   it("holds alerts during quiet hours and delivers them in one digest when they end", async () => {
     let now = new Date("2026-11-15T23:30:00Z"); // 23:30 Lisbon
     const s = await setup(() => now);
@@ -116,6 +141,8 @@ describe("Telegram alerts (mocked Bot API)", () => {
     await s.flush();
     // The interview reminder is urgent; strong matches are held.
     expect(sends(s.calls)).toHaveLength(1);
+    // It leads to Today, where the week's interviews and their prep are (redesign 6.3).
+    expect(String(sends(s.calls)[0]?.body["text"])).toMatch(/href="[^"]*\/">Today in Job Radar/);
     expect(listNotifications(s.db).filter((n) => n.telegramStatus === "held")).toHaveLength(2);
     expect(await s.telegram.flushHeld()).toBe(0); // still quiet
     now = new Date("2026-11-16T08:05:00Z"); // 08:05 Lisbon

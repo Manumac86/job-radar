@@ -156,3 +156,18 @@ export function deleteVariant(profileDir: string, id: string): boolean {
   rmSync(file);
   return true;
 }
+
+/** The CV choices for "CV sent": master first, then the variants; empty without variants. */
+export function cvChoices(profileDir: string): { id: string; name: string }[] {
+  const { variants } = loadVariants(profileDir);
+  if (!variants.length) return [];
+  return [
+    { id: MASTER_CV_ID, name: "Master CV" },
+    ...variants.map((x) => ({ id: x.id, name: x.name })),
+  ];
+}
+
+/** Resolves a CV id ("master" or a variant) to what an application records, or null. */
+export function cvSentChoice(profileDir: string, id: string): { id: string; name: string } | null {
+  return cvChoices(profileDir).find((o) => o.id === id) ?? null;
+}

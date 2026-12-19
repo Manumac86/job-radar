@@ -1,5 +1,8 @@
 "use client";
 
+import type { InterviewBank } from "@job-radar/core/interview";
+import { InterviewPanel } from "./interview-panel";
+
 import { AlertTriangle, CheckCircle2, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition, type FormEvent } from "react";
@@ -18,14 +21,18 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DesktopCard } from "./desktop-card";
+import { ClaudeDesktopCard } from "./claude-desktop-card";
+import type { ClaudeDesktopConfig } from "@/lib/claude-desktop";
 import { Textarea } from "@/components/ui/textarea";
 import {
   createCustomStage,
+  rescoreForEligibility,
   rescoreOpenOffers,
   saveEmailSource,
   saveProfileText,
   type ActionResult,
 } from "./actions";
+import { CvCheckPanel, type CvCheckView } from "./cv-check-panel";
 import { CvVariantsCard, type CvVariantView } from "./cv-variants-card";
 import { MailAccountsCard, type MailAccountView } from "./mail-accounts-card";
 import { PreferencesPanel, type PreferencesPanelProps } from "./preferences-panel";
@@ -34,10 +41,14 @@ import { SessionsPanel, type SessionView } from "./sessions-panel";
 
 interface Props {
   initialTab?: string;
+  interview: { bank: InterviewBank; text: string; errors: string[] };
+  claudeDesktop: ClaudeDesktopConfig;
   cv: string;
   validationErrors: string[];
   preferencesPanel: PreferencesPanelProps;
   cvVariants: { variants: CvVariantView[]; errors: string[]; staleCount: number };
+  /** The last check of each CV, by "master" or variant id (cv-checks). */
+  cvChecks: Record<string, CvCheckView>;
   status: {
     worker: boolean;
     profile: { status: string; loadedAt: string | null; errors: string[] } | null;
@@ -120,7 +131,15 @@ function Field({
   );
 }
 
-function ProfileFiles({ cv, cvVariants }: { cv: string; cvVariants: Props["cvVariants"] }) {
+function ProfileFiles({
+  cv,
+  cvVariants,
+  cvChecks,
+}: {
+  cv: string;
+  cvVariants: Props["cvVariants"];
+  cvChecks: Props["cvChecks"];
+}) {
   const [cvText, setCv] = useState(cv);
   const { pending, run, errors } = useAction();
   return (
@@ -143,9 +162,14 @@ function ProfileFiles({ cv, cvVariants }: { cv: string; cvVariants: Props["cvVar
           <Button disabled={pending} onClick={() => run(() => saveProfileText({ cv: cvText }))}>
             Save CV
           </Button>
+          <CvCheckPanel
+            documentId="master"
+            name="the master CV"
+            check={cvChecks["master"] ?? null}
+          />
         </CardContent>
       </Card>
-      <CvVariantsCard {...cvVariants} />
+      <CvVariantsCard {...cvVariants} checks={cvChecks} />
     </div>
   );
 }
@@ -209,7 +233,11 @@ function EmailForm({
           <Link href="/sources" className="underline">
             Sources
           </Link>{" "}
-          page. ATS companies are listed in <code>data/profile/companies.yaml</code>.
+          page. The ATS sources read the public boards of the companies under{" "}
+          <Link href="/companies" className="underline">
+            Companies
+          </Link>{" "}
+          that have an ATS and a board slug.
         </p>
       </CardContent>
     </Card>
@@ -303,6 +331,18 @@ function StatusPanel({
           >
             <RefreshCw aria-hidden /> Rescore open offers
           </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={pending || !status.worker}
+            onClick={() => run(rescoreForEligibility)}
+          >
+            <RefreshCw aria-hidden /> Rescore for eligibility
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            Checks the right to work, sponsorship and market of offers scored before eligibility
+            existed: applications first, then open offers. Uses the daily scoring cap.
+          </p>
         </CardContent>
       </Card>
       <Card>
@@ -374,6 +414,7 @@ export function SettingsTabs(props: Props) {
         <TabsTrigger value="general">General</TabsTrigger>
         <TabsTrigger value="learning">Learning</TabsTrigger>
         <TabsTrigger value="profile">Profile files</TabsTrigger>
+        <TabsTrigger value="interview">Interview</TabsTrigger>
         <TabsTrigger value="email">Email</TabsTrigger>
         <TabsTrigger value="sources">Sources</TabsTrigger>
         <TabsTrigger value="sessions">Sessions</TabsTrigger>
@@ -385,12 +426,16 @@ export function SettingsTabs(props: Props) {
       </TabsContent>
       <TabsContent value="general" className="space-y-6">
         <DesktopCard />
+        <ClaudeDesktopCard config={props.claudeDesktop} />
       </TabsContent>
       <TabsContent value="learning">
         <LearningPanel data={props.learning} />
       </TabsContent>
       <TabsContent value="profile">
-        <ProfileFiles cv={props.cv} cvVariants={props.cvVariants} />
+        <ProfileFiles cv={props.cv} cvVariants={props.cvVariants} cvChecks={props.cvChecks} />
+      </TabsContent>
+      <TabsContent value="interview">
+        <InterviewPanel {...props.interview} />
       </TabsContent>
       <TabsContent value="email">
         <MailAccountsCard {...props.mail} />

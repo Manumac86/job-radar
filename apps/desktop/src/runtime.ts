@@ -12,6 +12,8 @@ export interface Layout {
   migrationsDir: string;
   /** playwright-core's CLI, to install Chromium on request. */
   playwrightCli: string;
+  /** The MCP server for Claude Desktop (mcp-server D1). */
+  mcpEntry: string;
 }
 
 export function packagedLayout(resources: string): Layout {
@@ -23,6 +25,7 @@ export function packagedLayout(resources: string): Layout {
     seedDir: join(resources, "profile-seed"),
     migrationsDir: join(resources, "drizzle"),
     playwrightCli: join(resources, "worker", "node_modules", "playwright-core", "cli.js"),
+    mcpEntry: join(resources, "worker", "mcp.mjs"),
   };
 }
 
@@ -36,6 +39,7 @@ export function devLayout(repo: string): Layout {
     seedDir: join(repo, "profile-seed"),
     migrationsDir: join(repo, "packages", "db", "drizzle"),
     playwrightCli: join(repo, "apps", "worker", "node_modules", "playwright-core", "cli.js"),
+    mcpEntry: join(repo, "apps", "worker", "dist", "mcp.mjs"),
   };
 }
 
@@ -125,6 +129,9 @@ export function processSpecs(r: RuntimeInput): ProcessSpec[] {
         HOSTNAME: "127.0.0.1",
         PORT: String(r.webPort),
         WORKER_URL: `http://127.0.0.1:${r.workerPort}`,
+        // Settings shows the Claude Desktop configuration for this install (mcp-server D6).
+        JOB_RADAR_MCP_COMMAND: r.execPath,
+        JOB_RADAR_MCP_ENTRY: r.layout.mcpEntry,
       },
       healthUrl: `http://127.0.0.1:${r.webPort}/`,
       logFile: join(r.logsDir, "web.log"),

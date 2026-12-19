@@ -107,6 +107,10 @@ describe("children environment", () => {
       PORT: "3300",
       WORKER_URL: "http://127.0.0.1:4000",
       NEXT_TELEMETRY_DISABLED: "1",
+      JOB_RADAR_MCP_COMMAND: "/App/MacOS/Job Radar",
+      JOB_RADAR_MCP_ENTRY: "/App/Resources/worker/mcp.mjs",
+      JOB_RADAR_DATA_DIR: "/Data",
+      JOB_RADAR_MIGRATIONS_DIR: "/App/Resources/drizzle",
     });
     expect(web?.env).not.toHaveProperty("JOB_RADAR_SECRETS_DIR");
   });
@@ -119,5 +123,23 @@ describe("children run on the Electron helper", () => {
     ).toBe(
       "/Applications/Job Radar.app/Contents/Frameworks/Job Radar Helper.app/Contents/MacOS/Job Radar Helper",
     );
+  });
+});
+
+describe("window permissions", () => {
+  it("allows only clipboard writes, and only from the app's own pages", async () => {
+    const { allowPermission } = await import("../src/url-policy");
+    expect(
+      allowPermission("clipboard-sanitized-write", "http://127.0.0.1:3300/companies/4", 3300),
+    ).toBe(true);
+    expect(allowPermission("clipboard-sanitized-write", "https://jobs.lever.co/acme", 3300)).toBe(
+      false,
+    );
+    expect(allowPermission("clipboard-sanitized-write", "http://127.0.0.1:4000/", 3300)).toBe(
+      false,
+    );
+    expect(allowPermission("clipboard-read", "http://127.0.0.1:3300/", 3300)).toBe(false);
+    expect(allowPermission("media", "http://127.0.0.1:3300/", 3300)).toBe(false);
+    expect(allowPermission("notifications", "http://127.0.0.1:3300/", 3300)).toBe(false);
   });
 });

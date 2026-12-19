@@ -1,5 +1,7 @@
 "use client";
 
+import { Conversations } from "./conversations";
+
 import { appTimeZone } from "@job-radar/core/time";
 import Link from "next/link";
 import { useState, useTransition, type FormEvent } from "react";
@@ -31,8 +33,8 @@ import {
   moveApplication,
   saveEngagement,
   saveInterview,
+  saveApplicationDetails,
   saveNextStep,
-  setCvSent,
   type ActionResult,
 } from "./actions";
 import type { CardData, StageData } from "./board";
@@ -41,6 +43,7 @@ import { EmailEntry } from "@/components/email-entry";
 import { NoteForm } from "@/components/note-form";
 import { PeopleCard } from "@/components/people-card";
 import { PortalEntry } from "@/components/portal-entry";
+import { CONTACT_CHOICES, ChoiceGroup, REASON_CHOICES } from "@/components/apply-choices";
 
 const INTERVIEW_TYPES = [
   ["screening", "Screening"],
@@ -153,6 +156,7 @@ function StageForm({ card, stages }: { card: CardData; stages: StageData[] }) {
 
 function InterviewForm({ card }: { card: CardData }) {
   const { pending, run } = useAction();
+  const [adding, setAdding] = useState(false);
   const [type, setType] = useState("technical");
   const [tz, setTz] = useState(appTimeZone);
   const fmt = (iso: string, zone: string) =>
@@ -188,7 +192,10 @@ function InterviewForm({ card }: { card: CardData }) {
           prepNotes: s("prepNotes"),
           outcome: s("outcome"),
         }),
-      () => form.reset(),
+      () => {
+        form.reset();
+        setAdding(false);
+      },
     );
   };
 
@@ -218,69 +225,75 @@ function InterviewForm({ card }: { card: CardData }) {
       ) : (
         <p className="text-sm text-muted-foreground">No interviews yet.</p>
       )}
-      <form onSubmit={submit} className="grid grid-cols-2 gap-2" aria-label="Add interview">
-        <div className="col-span-2 grid grid-cols-2 gap-2">
-          <Select value={type} onValueChange={setType}>
-            <SelectTrigger aria-label="Interview type">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {INTERVIEW_TYPES.map(([k, l]) => (
-                <SelectItem key={k} value={k}>
-                  {l}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={tz} onValueChange={setTz}>
-            <SelectTrigger aria-label="Time zone">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {timeZones().map((z) => (
-                <SelectItem key={z} value={z}>
-                  {z}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <DatePicker name="date" required aria-label="Interview date" />
-        <TimePicker name="time" required aria-label="Interview time" />
-        <Input
-          name="duration"
-          type="number"
-          min={5}
-          placeholder="Minutes"
-          aria-label="Duration in minutes"
-        />
-        <Input
-          name="interviewers"
-          placeholder="Interviewers (comma-separated)"
-          aria-label="Interviewers"
-        />
-        <Input
-          name="link"
-          placeholder="Meeting link"
-          className="col-span-2"
-          aria-label="Meeting link"
-        />
-        <Textarea
-          name="prepNotes"
-          placeholder="Prep notes"
-          className="col-span-2"
-          aria-label="Prep notes"
-        />
-        <Input
-          name="outcome"
-          placeholder="Outcome (after the interview)"
-          className="col-span-2"
-          aria-label="Outcome"
-        />
-        <Button type="submit" disabled={pending} className="col-span-2">
+      {!adding ? (
+        <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
           Add interview
         </Button>
-      </form>
+      ) : (
+        <form onSubmit={submit} className="grid grid-cols-2 gap-2" aria-label="Add interview">
+          <div className="col-span-2 grid grid-cols-2 gap-2">
+            <Select value={type} onValueChange={setType}>
+              <SelectTrigger aria-label="Interview type">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {INTERVIEW_TYPES.map(([k, l]) => (
+                  <SelectItem key={k} value={k}>
+                    {l}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={tz} onValueChange={setTz}>
+              <SelectTrigger aria-label="Time zone">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {timeZones().map((z) => (
+                  <SelectItem key={z} value={z}>
+                    {z}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <DatePicker name="date" required aria-label="Interview date" />
+          <TimePicker name="time" required aria-label="Interview time" />
+          <Input
+            name="duration"
+            type="number"
+            min={5}
+            placeholder="Minutes"
+            aria-label="Duration in minutes"
+          />
+          <Input
+            name="interviewers"
+            placeholder="Interviewers (comma-separated)"
+            aria-label="Interviewers"
+          />
+          <Input
+            name="link"
+            placeholder="Meeting link"
+            className="col-span-2"
+            aria-label="Meeting link"
+          />
+          <Textarea
+            name="prepNotes"
+            placeholder="Prep notes"
+            className="col-span-2"
+            aria-label="Prep notes"
+          />
+          <Input
+            name="outcome"
+            placeholder="Outcome (after the interview)"
+            className="col-span-2"
+            aria-label="Outcome"
+          />
+          <Button type="submit" disabled={pending} className="col-span-2">
+            Save interview
+          </Button>
+        </form>
+      )}
     </Section>
   );
 }
@@ -337,6 +350,7 @@ function NextStepForm({ card }: { card: CardData }) {
 function EngagementForm({ card }: { card: CardData }) {
   const { pending, run } = useAction();
   const e = card.engagement;
+  const [editing, setEditing] = useState(false);
   const [period, setPeriod] = useState<string>(e?.ratePeriod ?? "hour");
   const [active, setActive] = useState(e?.active ?? true);
   const submit = (ev: FormEvent<HTMLFormElement>) => {
@@ -358,79 +372,95 @@ function EngagementForm({ card }: { card: CardData }) {
   };
   return (
     <Section title="Engagement (accepted freelance or contract work)">
-      <form onSubmit={submit} className="grid grid-cols-3 gap-2" aria-label="Engagement">
-        <Input
-          name="rate"
-          type="number"
-          step="0.01"
-          min={0}
-          defaultValue={e?.rate}
-          placeholder="Rate"
-          required
-          aria-label="Rate"
-        />
-        <Input
-          name="currency"
-          defaultValue={e?.currency ?? "EUR"}
-          maxLength={3}
-          required
-          aria-label="Currency"
-        />
-        <Select value={period} onValueChange={setPeriod}>
-          <SelectTrigger aria-label="Rate period">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {["hour", "day", "week", "month", "year", "project"].map((p) => (
-              <SelectItem key={p} value={p}>
-                per {p}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Input
-          name="weeklyHours"
-          type="number"
-          min={1}
-          max={80}
-          defaultValue={e?.weeklyHours}
-          placeholder="Hours/week"
-          required
-          aria-label="Weekly hours"
-        />
-        <DatePicker
-          name="startDate"
-          defaultValue={e?.startDate}
-          required
-          placeholder="Start date"
-          aria-label="Start date"
-        />
-        <DatePicker
-          name="endDate"
-          defaultValue={e?.endDate}
-          placeholder="End date"
-          aria-label="End date"
-        />
-        <Input
-          name="clientContact"
-          defaultValue={e?.clientContact}
-          placeholder="Client contact"
-          className="col-span-3"
-          aria-label="Client contact"
-        />
-        <Label className="col-span-2 flex items-center gap-2 text-sm font-normal">
-          <Checkbox checked={active} onCheckedChange={(v) => setActive(v === true)} /> Active
-          engagement
-        </Label>
-        <Button type="submit" disabled={pending}>
-          Save
+      {e && !editing ? (
+        <p className="text-sm" data-testid="engagement-summary">
+          {e.rate} {e.currency}/{e.ratePeriod} · {e.weeklyHours} h/week
+          {e.active ? "" : " · ended"}
+        </p>
+      ) : null}
+      {!editing ? (
+        <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+          {e ? "Edit engagement" : "Record engagement"}
         </Button>
-      </form>
+      ) : (
+        <form onSubmit={submit} className="grid grid-cols-3 gap-2" aria-label="Engagement">
+          <Input
+            name="rate"
+            type="number"
+            step="0.01"
+            min={0}
+            defaultValue={e?.rate}
+            placeholder="Rate"
+            required
+            aria-label="Rate"
+          />
+          <Input
+            name="currency"
+            defaultValue={e?.currency ?? "EUR"}
+            maxLength={3}
+            required
+            aria-label="Currency"
+          />
+          <Select value={period} onValueChange={setPeriod}>
+            <SelectTrigger aria-label="Rate period">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {["hour", "day", "week", "month", "year", "project"].map((p) => (
+                <SelectItem key={p} value={p}>
+                  per {p}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Input
+            name="weeklyHours"
+            type="number"
+            min={1}
+            max={80}
+            defaultValue={e?.weeklyHours}
+            placeholder="Hours/week"
+            required
+            aria-label="Weekly hours"
+          />
+          <DatePicker
+            name="startDate"
+            defaultValue={e?.startDate}
+            required
+            placeholder="Start date"
+            aria-label="Start date"
+          />
+          <DatePicker
+            name="endDate"
+            defaultValue={e?.endDate}
+            placeholder="End date"
+            aria-label="End date"
+          />
+          <Input
+            name="clientContact"
+            defaultValue={e?.clientContact}
+            placeholder="Client contact"
+            className="col-span-3"
+            aria-label="Client contact"
+          />
+          <Label className="col-span-2 flex items-center gap-2 text-sm font-normal">
+            <Checkbox checked={active} onCheckedChange={(v) => setActive(v === true)} /> Active
+            engagement
+          </Label>
+          <Button type="submit" disabled={pending}>
+            Save
+          </Button>
+        </form>
+      )}
     </Section>
   );
 }
 
-function CvSentForm({
+/**
+ * CV sent and contact (apply-with-context D4): filled in one step when missing, changed later
+ * the same way. The reason given when applying is shown, not edited.
+ */
+function DetailsForm({
   card,
   cvOptions,
 }: {
@@ -438,27 +468,68 @@ function CvSentForm({
   cvOptions: { id: string; name: string }[];
 }) {
   const { pending, run } = useAction();
+  const [cv, setCv] = useState<string | null>(card.cv?.id ?? null);
+  const [contact, setContact] = useState<string | null>(card.contact);
+  const showCv = cvOptions.length > 1 || Boolean(card.cv);
   // A deleted variant stays selectable under its recorded name.
   const options =
     card.cv && !cvOptions.some((o) => o.id === card.cv?.id) ? [...cvOptions, card.cv] : cvOptions;
+  const changed = cv !== (card.cv?.id ?? null) || contact !== card.contact;
+  const complete = Boolean(contact) && (cvOptions.length <= 1 || Boolean(cv));
   return (
-    <Section title="CV sent">
-      <Select
-        value={card.cv?.id ?? ""}
-        disabled={pending}
-        onValueChange={(id) => run(() => setCvSent(card.id, id))}
+    <Section title={card.missingDetails ? "Missing details" : "Details"}>
+      {card.missingDetails ? (
+        <p className="text-sm text-muted-foreground">
+          Record the CV you sent and the contact you made, so Job Radar can learn what gets replies.
+        </p>
+      ) : null}
+      {showCv ? (
+        <div className="space-y-1.5">
+          <Label htmlFor={`cv-sent-${card.id}`}>CV sent</Label>
+          <Select value={cv ?? ""} disabled={pending} onValueChange={setCv}>
+            <SelectTrigger
+              id={`cv-sent-${card.id}`}
+              aria-label="CV sent"
+              className="w-full sm:w-64"
+            >
+              <SelectValue placeholder="Unknown" />
+            </SelectTrigger>
+            <SelectContent>
+              {options.map((o) => (
+                <SelectItem key={o.id} value={o.id}>
+                  {o.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      ) : null}
+      <ChoiceGroup
+        legend="Contact"
+        name={`contact-${card.id}`}
+        choices={CONTACT_CHOICES}
+        value={contact}
+        onChange={setContact}
+      />
+      {card.applyReason ? (
+        <p className="text-sm" data-testid="apply-reason">
+          <span className="text-muted-foreground">Why applied anyway:</span>{" "}
+          {REASON_CHOICES.find(([id]) => id === card.applyReason)?.[1] ?? card.applyReason}
+        </p>
+      ) : null}
+      <Button
+        disabled={pending || !changed || !complete}
+        onClick={() =>
+          run(() =>
+            saveApplicationDetails(card.id, {
+              cv,
+              contact: contact as (typeof CONTACT_CHOICES)[number][0],
+            }),
+          )
+        }
       >
-        <SelectTrigger aria-label="CV sent" className="w-full sm:w-64">
-          <SelectValue placeholder="Unknown" />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((o) => (
-            <SelectItem key={o.id} value={o.id}>
-              {o.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+        Save details
+      </Button>
     </Section>
   );
 }
@@ -489,11 +560,36 @@ export function ApplicationSheet({
               </SheetDescription>
             </SheetHeader>
             <div className="space-y-6 px-4 pb-6">
+              {card.missingDetails ? (
+                <>
+                  <DetailsForm
+                    key={`details-${card.id}-${card.cv?.id ?? ""}-${card.contact ?? ""}`}
+                    card={card}
+                    cvOptions={cvOptions}
+                  />
+                  <Separator />
+                </>
+              ) : null}
+              {/* Opens on what moves the application (redesign D8). */}
               <StageForm key={`stage-${card.id}-${card.stage}`} card={card} stages={stages} />
+              <NextStepForm key={`ns-${card.id}-${card.nextStep?.description ?? ""}`} card={card} />
               <Separator />
-              <Section title="Notes">
-                <NoteForm key={`note-${card.id}`} offerId={card.offerId} />
+              <Section title="Latest">
+                {card.recent.length ? (
+                  <ol className="space-y-1 text-sm" data-testid="drawer-recent">
+                    {card.recent.map((r, n) => (
+                      <li key={n}>
+                        <span className="text-xs text-muted-foreground tabular-nums">{r.at}</span>{" "}
+                        <span className="[overflow-wrap:anywhere]">{r.message}</span>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="text-sm text-muted-foreground">Nothing yet.</p>
+                )}
               </Section>
+              <Separator />
+              <Conversations card={card} />
               <Separator />
               <Section title="People">
                 <PeopleCard
@@ -503,8 +599,16 @@ export function ApplicationSheet({
                 />
               </Section>
               <Separator />
+              <InterviewPrepSection card={card} />
+              <Separator />
+              <InterviewForm key={`int-${card.id}`} card={card} />
+              <Separator />
+              <Section title="Notes">
+                <NoteForm key={`note-${card.id}`} offerId={card.offerId} />
+              </Section>
               {card.emails.length || card.portalUpdates.length ? (
                 <>
+                  <Separator />
                   <Section title="Updates">
                     <div className="space-y-2" data-testid="application-updates">
                       {card.portalUpdates.map((u) => (
@@ -515,26 +619,25 @@ export function ApplicationSheet({
                       ))}
                     </div>
                   </Section>
-                  <Separator />
                 </>
               ) : null}
-              {cvOptions.length || card.cv ? (
+              {!card.missingDetails ? (
                 <>
-                  <CvSentForm
-                    key={`cv-${card.id}-${card.cv?.id ?? ""}`}
+                  <Separator />
+                  <DetailsForm
+                    key={`details-${card.id}-${card.cv?.id ?? ""}-${card.contact ?? ""}`}
                     card={card}
                     cvOptions={cvOptions}
                   />
-                  <Separator />
                 </>
               ) : null}
-              <InterviewPrepSection card={card} />
-              <Separator />
-              <InterviewForm key={`int-${card.id}`} card={card} />
-              <Separator />
-              <NextStepForm key={`ns-${card.id}-${card.nextStep?.description ?? ""}`} card={card} />
-              <Separator />
-              <EngagementForm key={`eng-${card.id}`} card={card} />
+              {/* Engagement only for contract work, or once an offer came (redesign D8). */}
+              {card.showEngagement ? (
+                <>
+                  <Separator />
+                  <EngagementForm key={`eng-${card.id}`} card={card} />
+                </>
+              ) : null}
             </div>
           </>
         ) : null}

@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { Kbd } from "@/components/kbd";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -59,9 +60,26 @@ export function DismissDialog({
     if (!r.includes("company")) setHide(false);
   };
 
+  // A number dismisses with that reason at once (redesign D4); never while typing.
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const t = e.target as HTMLElement;
+    if (t.tagName === "TEXTAREA" || t.tagName === "INPUT") return;
+    if (e.metaKey || e.ctrlKey || e.altKey || pending) return;
+    const n = Number(e.key);
+    const reason = Number.isInteger(n) && n >= 1 ? DISMISS_REASONS[n - 1] : undefined;
+    if (!reason) return;
+    e.preventDefault();
+    onConfirm({
+      reasons: [reason.id],
+      note,
+      learn: learnableByDefault([reason.id]),
+      hideCompany: false,
+    });
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent onKeyDown={onKeyDown}>
         <DialogHeader>
           <DialogTitle>Dismiss offer</DialogTitle>
           <DialogDescription>
@@ -81,8 +99,9 @@ export function DismissDialog({
             aria-labelledby="dismiss-reasons-label"
             className="w-full flex-wrap justify-start"
           >
-            {DISMISS_REASONS.map((r) => (
+            {DISMISS_REASONS.map((r, i) => (
               <ToggleGroupItem key={r.id} value={r.id} aria-label={r.label}>
+                <Kbd className="mr-1">{i + 1}</Kbd>
                 {r.label}
               </ToggleGroupItem>
             ))}

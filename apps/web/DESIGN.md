@@ -1,340 +1,350 @@
 ---
 name: Job Radar
-description: A local job and freelance radar, charted as a star atlas.
+description: A local job and freelance radar, read as ruled sections on a quiet ground, with one blue that acts.
 colors:
-  plate-paper: "#f3f5f8"
-  plate-card: "#fbfcfd"
-  plate-popover: "#ffffff"
-  navy-ink: "#0e1730"
-  plate-muted: "#e8ecf2"
-  plate-secondary: "#e4e9f1"
-  plate-accent: "#e2e7ef"
-  slate-ink: "#4b5670"
-  plate-rule: "#cfd6e1"
-  plate-input-rule: "#c2cad8"
-  vermilion-plate: "#c2321a"
-  flashlight-plate: "#d63a1e"
-  destructive-plate: "#b3261e"
-  magnitude-possible-plate: "#3d4b6b"
-  magnitude-weak-plate: "#8791a6"
-  status-applied-plate: "#8a4f00"
-  status-shortlisted-plate: "#1f3b8a"
-  status-spent-plate: "#7d8699"
-  night-ground: "#0a1021"
-  night-plate: "#16233d"
-  night-popover: "#1b2a47"
-  night-muted: "#121c33"
-  night-secondary: "#22325a"
-  night-rule: "#2a3b5e"
-  night-input-rule: "#34476b"
-  chalk-ink: "#f2f2e9"
-  night-slate-ink: "#a3adc2"
-  flashlight-night: "#ff4d2e"
-  destructive-night: "#ff6b5a"
-  magnitude-possible-night: "#b8c1d6"
-  magnitude-weak-night: "#6f7c97"
-  status-applied-night: "#ffb36b"
-  status-shortlisted-night: "#a9bcff"
-  status-spent-night: "#7a87a2"
-  rail-sky: "#0a1021"
-  rail-sky-night: "#060b18"
-  rail-ink: "#c6cddc"
-  rail-active: "#16233d"
-  rail-rule: "#1d2a45"
+  background: "#f5f5f7"
+  card: "#ffffff"
+  foreground: "#1d1d1f"
+  muted-foreground: "#5e5e63"
+  quiet-fill: "#ececf0"
+  border: "#e2e2e7"
+  input: "#c7c7cc"
+  primary: "#0071e3"
+  primary-foreground: "#ffffff"
+  link: "#0066cc"
+  ok: "#1a7f37"
+  warn: "#8a5a00"
+  warn-bg: "#fff6e0"
+  bad: "#d70015"
+  strong: "#1d1d1f"
+  possible: "#424245"
+  weak: "#6e6e73"
+  sidebar: "#fbfbfd"
+  sidebar-foreground: "#424245"
+  background-dark: "#000000"
+  card-dark: "#161617"
+  popover-dark: "#1d1d1f"
+  foreground-dark: "#f5f5f7"
+  muted-foreground-dark: "#a1a1a6"
+  quiet-fill-dark: "#1d1d1f"
+  border-dark: "#2a2a2c"
+  input-dark: "#3a3a3c"
+  link-dark: "#2997ff"
+  ok-dark: "#30d158"
+  warn-dark: "#ffd60a"
+  warn-bg-dark: "#2a2306"
+  bad-dark: "#ff453a"
+  possible-dark: "#d2d2d7"
+  weak-dark: "#a1a1a6"
+  sidebar-dark: "#0b0b0c"
+  sidebar-foreground-dark: "#d2d2d7"
 typography:
   display:
-    fontFamily: "Spectral, ui-serif, Georgia, serif"
-    fontSize: "2.125rem"
-    fontWeight: 400
-    lineHeight: 1.05
-    letterSpacing: "-0.01em"
-  headline:
-    fontFamily: "Spectral, ui-serif, Georgia, serif"
-    fontSize: "1.25rem"
-    fontWeight: 400
-    lineHeight: 1.25
-    letterSpacing: "-0.01em"
-  title:
-    fontFamily: "Spectral, ui-serif, Georgia, serif"
-    fontSize: "1.0625rem"
-    fontWeight: 400
-    lineHeight: 1.2
-    letterSpacing: "-0.01em"
-  figure:
-    fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
-    fontSize: "1.5rem"
-    fontWeight: 600
-    lineHeight: 1.33
+    fontFamily: "Inter (variable, local), ui-sans-serif, system-ui, sans-serif"
+    fontSize: "3rem"
+    fontWeight: 700
+    lineHeight: 1
     letterSpacing: "-0.02em"
-    fontFeature: '"tnum" 1, "ss01" 1'
+    fontVariation: '"opsz" 32'
+  page-title:
+    fontFamily: "Inter (variable, local), ui-sans-serif, system-ui, sans-serif"
+    fontSize: "2.125rem"
+    fontWeight: 700
+    lineHeight: 1.05
+    letterSpacing: "-0.02em"
+    fontVariation: '"opsz" 32'
+  title:
+    fontFamily: "Inter (variable, local), ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1.125rem"
+    fontWeight: 700
+    lineHeight: 1.25
+    letterSpacing: "-0.02em"
+    fontVariation: '"opsz" 32'
+  section:
+    fontFamily: "Switzer, Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1.125rem"
+    fontWeight: 600
+    lineHeight: 1.4
   body:
-    fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
+    fontFamily: "Switzer, Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.9375rem"
+    fontWeight: 400
+    lineHeight: 1.45
+  body-small:
+    fontFamily: "Switzer, Inter, ui-sans-serif, system-ui, sans-serif"
     fontSize: "0.875rem"
     fontWeight: 400
     lineHeight: 1.43
-    fontFeature: '"ss01" 1'
   label:
-    fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
+    fontFamily: "Switzer, Inter, ui-sans-serif, system-ui, sans-serif"
     fontSize: "0.75rem"
     fontWeight: 500
     lineHeight: 1.33
-    fontFeature: '"tnum" 1, "ss01" 1'
+  key-cap:
+    fontFamily: "Switzer, Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "11px"
+    fontWeight: 500
+    lineHeight: 1
+  mono:
+    fontFamily: "ui-monospace, SF Mono, Menlo, monospace"
+    fontSize: "0.875rem"
+    fontWeight: 400
 rounded:
-  sm: "2px"
-  md: "3px"
-  lg: "4px"
+  key: "5px"
+  sm: "6px"
+  md: "8px"
+  lg: "10px"
+  xl: "14px"
   full: "9999px"
 spacing:
   unit: "4px"
-  cell-y: "6px"
-  cell-x: "12px"
-  gutter-sm: "16px"
-  gutter-md: "32px"
-  section: "24px"
+  field-x: "16px"
+  field-x-wide: "20px"
+  field-y: "12px"
+  section-top: "20px"
+  page-x: "16px"
+  page-x-wide: "32px"
 components:
   button-primary:
-    backgroundColor: "{colors.vermilion-plate}"
-    textColor: "{colors.plate-popover}"
-    rounded: "{rounded.md}"
-    padding: "8px 16px"
-    height: "36px"
-  button-primary-night:
-    backgroundColor: "{colors.flashlight-night}"
-    textColor: "{colors.night-ground}"
-    rounded: "{rounded.md}"
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.primary-foreground}"
+    typography: "{typography.body-small}"
+    rounded: "{rounded.full}"
     padding: "8px 16px"
     height: "36px"
   button-outline:
-    backgroundColor: "{colors.plate-paper}"
-    textColor: "{colors.navy-ink}"
-    rounded: "{rounded.md}"
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.foreground}"
+    rounded: "{rounded.full}"
+    padding: "8px 16px"
+    height: "36px"
+  button-secondary:
+    backgroundColor: "{colors.quiet-fill}"
+    textColor: "{colors.foreground}"
+    rounded: "{rounded.full}"
     padding: "8px 16px"
     height: "36px"
   button-ghost-hover:
-    backgroundColor: "{colors.plate-accent}"
-    textColor: "{colors.navy-ink}"
+    backgroundColor: "{colors.quiet-fill}"
+    textColor: "{colors.foreground}"
+  key-cap:
+    typography: "{typography.key-cap}"
+    rounded: "{rounded.key}"
+    height: "20px"
+    padding: "0 4px"
+  nav-item:
+    textColor: "{colors.sidebar-foreground}"
+    typography: "{typography.body-small}"
     rounded: "{rounded.md}"
-  status-annotation:
-    textColor: "{colors.slate-ink}"
-    typography: "{typography.label}"
-    rounded: "{rounded.sm}"
-    padding: "2px 6px"
-  plate:
-    backgroundColor: "{colors.plate-card}"
-    textColor: "{colors.navy-ink}"
-    rounded: "{rounded.lg}"
-    padding: "24px"
-  plate-night:
-    backgroundColor: "{colors.night-plate}"
-    textColor: "{colors.chalk-ink}"
-    rounded: "{rounded.lg}"
-    padding: "24px"
-  table-row:
+    height: "36px"
+  nav-item-active:
+    backgroundColor: "{colors.quiet-fill}"
+    textColor: "{colors.foreground}"
+  pass:
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.foreground}"
+    rounded: "{rounded.xl}"
+  pass-header:
+    backgroundColor: "{colors.quiet-fill}"
+    typography: "{typography.title}"
+    padding: "12px 20px"
+  pass-field:
     typography: "{typography.body}"
-    padding: "6px 12px"
-  table-head:
-    textColor: "{colors.slate-ink}"
-    typography: "{typography.label}"
-    height: "36px"
-  rail:
-    backgroundColor: "{colors.rail-sky}"
-    textColor: "{colors.rail-ink}"
-    width: "256px"
-  rail-item-active:
-    backgroundColor: "{colors.rail-active}"
-    textColor: "{colors.chalk-ink}"
+    padding: "12px 20px"
+  input:
+    textColor: "{colors.foreground}"
     rounded: "{rounded.md}"
+    padding: "4px 12px"
     height: "36px"
-  pipeline-card:
-    backgroundColor: "{colors.plate-card}"
-    rounded: "{rounded.sm}"
-    padding: "10px"
+  big-figure:
+    typography: "{typography.display}"
 ---
 
 # Design System: Job Radar
 
 ## Overview
 
-**Creative North Star: "The Star Atlas"**
+**Creative North Star: "The Pass"** (the owner's direction A)
 
-The search is a sky to chart, not a feed to scroll. Every offer is a star whose brightness is its score, plotted on one fixed magnitude ramp, and every screen is a plate of that atlas. Light theme is the printed atlas plate: cool chart paper with navy ink. Dark theme is the night chart: a deep navy ground, indigo plates and chalk ink. In both, the sidebar rail stays the night sky, and one red-flashlight vermilion marks whatever is live under the eye.
+The offer's decision card is the Pass: four slots the eye learns once. Around it, Job Radar is read the way a ruled ledger is read: a quiet ground, a page title, then ruled sections stacked down the column, each opened by a hairline and a plain heading. Lists are tables on hairline rows; long or generated text folds behind one summary line; lists of people and items stop at three and put the rest behind "N more". The eye moves down one column of rules instead of hopping between boxes. The owner reads it many times a day in a triage session, so the system stays quiet and lets the content be loud.
 
-The system is dense and calm. Tables run on hairline rules at roughly 48px per offer row, panels are separated by rules rather than lifted by shadows, and corners stay square-ish (4px or less). Two voices split the work: Spectral italic names things (page titles, offer titles, company names, stage names, star labels), and Geist with tabular figures carries every label, count and number. Colour is withheld from data; magnitude is ink weight and size, never a hue.
+Colour is rationed. One blue (primary) fills the action that moves things forward; a second blue (link) marks links, focus and whatever is live under the eye; ok, warn and bad only ever travel with a word. Scores are ink weight and dot size, never a hue. Separation comes from rules and the tonal step between ground and card, never from shadows. Big type is rationed: Inter at its display optical size names pages and things, and the largest figures live on Metrics only.
 
-The world deliberately refuses the category default of white rounded cards, a violet accent and coloured pill badges.
+Fonts are local by rule. Inter (variable, OFL) is committed and served by the app itself; the display voice is the same file at optical size 32. When the owner's own Switzer files sit in the git-ignored data folder, the app serves them from 127.0.0.1 and uses them first for text. Nothing is ever loaded from the network.
 
 **Key Characteristics:**
 
-- Score read as stellar magnitude: a dot whose diameter follows one fixed ramp (strong / possible / weak / unscored) on every screen.
-- One accent, the flashlight vermilion, owns every live state: selection, focus, the active nav icon, the primary action, the drag target, the unread count.
-- Spectral italic for names, Geist tabular for figures; never the other way round.
-- Hairline coordinate rules and tonal plates instead of shadows at rest.
-- A navy rail in both themes; light and dark are both first-class.
+- Ruled sections down one column, not nested cards; a card never sits inside a card.
+- A grey page with white cards in light, a black stage in dark; both themes first-class.
+- One action blue, one link and live-state blue; no third accent.
+- Pill buttons that print their key cap when they have a shortcut.
+- One card anatomy (the Pass) for the decision on an offer; 14 px corners; no resting shadows.
 
 ## Colors
 
-A cool, nearly monochrome navy ink system with a single vermilion signal and quiet annotation tints for offer status.
+A near-monochrome palette of ink and greys, with two blues for action and live state and three state colours that never appear without a word.
 
 ### Primary
 
-- **Flashlight Vermilion** (plate `{colors.vermilion-plate}` for fills, `{colors.flashlight-plate}` for rings and focus; night `{colors.flashlight-night}` for both): the one live accent. Primary buttons, focus outlines, the caret, text selection (28% mix), the ring on a selected or shortlisted star, the hover ring in the sky chart, the active nav icon, the unread badge, the column border when a card is dragged over it, and the dragged card's border. The rail uses the night value in both themes.
+- **Action Blue** (`--primary`, #0071e3 in both themes): the fill of the primary button, the selected chip in a filter row, the unread count on the bell and the fill of target progress bars and the active rail icon. One primary action per section; never running text.
+- **Link Blue** (`--link`, #0066cc light, #2997ff dark): links, the focus marks (`--ring` carries the same value), the text caret, text selection (a 28% mix) and the ring around the selected offer's score dot.
 
 ### Neutral
 
-- **Chart Paper** (`{colors.plate-paper}`) / **Night Ground** (`{colors.night-ground}`): page background.
-- **Plate White** (`{colors.plate-card}`) / **Indigo Plate** (`{colors.night-plate}`): cards, the offers table container, pipeline cards.
-- **Popover** (`{colors.plate-popover}` / `{colors.night-popover}`): menus, selects, dialogs.
-- **Navy Ink** (`{colors.navy-ink}`) / **Chalk Ink** (`{colors.chalk-ink}`): primary text and the strong magnitude dot.
-- **Slate Ink** (`{colors.slate-ink}` / `{colors.night-slate-ink}`): secondary text, table heads, metadata lines under titles, chart axis labels.
-- **Muted, Secondary, Accent tints** (`{colors.plate-muted}`, `{colors.plate-secondary}`, `{colors.plate-accent}`; night `{colors.night-muted}`, `{colors.night-secondary}`): quiet fills for row hover (accent at 55%), segmented controls, closing pipeline stages (muted at 50%).
-- **Hairline Rule** (`{colors.plate-rule}` / `{colors.night-rule}`) and **Input Rule** (`{colors.plate-input-rule}` / `{colors.night-input-rule}`): every border, divider and field stroke; the input rule also colours the scrollbar thumb.
-- **Rail Sky** (`{colors.rail-sky}`, deepening to `{colors.rail-sky-night}` in dark), **Rail Ink** (`{colors.rail-ink}`), **Rail Active** (`{colors.rail-active}`), **Rail Rule** (`{colors.rail-rule}`): the sidebar, always night.
+- **Page / Stage** (`--background`, #f5f5f7 light, #000000 dark): the ground behind everything, and the browser theme colour.
+- **Card** (`--card`, #ffffff light, #161617 dark; popovers #1d1d1f in dark): the Pass, the bordered offer list beside it, source and settings cards, dialogs and menus.
+- **Ink** (`--foreground`, #1d1d1f light, #f5f5f7 dark): text and titles.
+- **Secondary Ink** (`--muted-foreground`, #5e5e63 light, #a1a1a6 dark): facts, field labels, rail group labels, hints and trends. Both clear 4.5:1 on page, card and quiet fill.
+- **Quiet Fill** (`--secondary`, `--muted`, `--accent`, #ececf0 light, #1d1d1f dark): the Pass header band (at 60%), secondary buttons, hover on ghost controls, the active rail item.
+- **Rule** (`--border`, #e2e2e7 light, #2a2a2c dark) and **Input Rule** (`--input`, #c7c7cc light, #3a3a3c dark): hairlines between sections and rows, and around inputs.
+- **Rail** (`--sidebar`, #fbfbfd light, #0b0b0c dark) with its own ink (#424245 light, #d2d2d7 dark).
 
-### Magnitude ramp
+### States
 
-- **Strong** (navy ink / chalk ink), **Possible** (`{colors.magnitude-possible-plate}` / `{colors.magnitude-possible-night}`), **Weak** (`{colors.magnitude-weak-plate}` / `{colors.magnitude-weak-night}`): ink weights for the score dot. Same hue, stepped value; the ramp is paired with size so it never depends on colour alone.
-
-### Status annotations
-
-- **Applied** (`{colors.status-applied-plate}` / `{colors.status-applied-night}`, an amber ink) and **Shortlisted** (`{colors.status-shortlisted-plate}` / `{colors.status-shortlisted-night}`, a blue ink): the two live statuses, drawn as a 45% border with a 10% wash.
-- **New** (slate ink on a plain rule), **Dismissed** (struck through), **Filtered** (dashed border), **Archived** (borderless), all in **Spent Grey** (`{colors.status-spent-plate}` / `{colors.status-spent-night}`).
-- **Destructive** (`{colors.destructive-plate}` / `{colors.destructive-night}`): errors, an over-budget capacity bar, destructive buttons.
-
-Chart series colours (`--series-1..8`, `--chart-1..5` in `globals.css`) exist for per-source charts only and are not part of the atlas voice.
+- **Ok** (`--ok`, #1a7f37 light, #30d158 dark), **Warn** (`--warn`, #8a5a00 on `--warn-bg` #fff6e0 light; #ffd60a on #2a2306 dark), **Bad** (`--bad`, shared with `--destructive`, #d70015 light, #ff453a dark). The light values are darker so they keep 4.5:1 on white.
+- **Score classes** are ink weight: strong uses Ink, possible #424245 / #d2d2d7, weak #6e6e73 / #a1a1a6. Offer status annotations reuse these values (applied takes Ok, shortlisted takes Link Blue, the rest are greys).
+- **Series** (`--series-1` to `--series-8` plus `--series-other`): a validated set for source charts only, never for state.
 
 ### Named Rules
 
-**The One Flashlight Rule.** Vermilion marks only what is live: selected, focused, active, primary, or being moved. If nothing on the plate is live, nothing on it is vermilion.
+**The Word With Every State Rule.** Ok, warn and bad always travel with a word ("Eligible", "Partly", "Missing", "to confirm"); a coloured dot, border or fill alone never carries a state. Test: hide the colour and the meaning survives.
 
-**The Ink-Not-Hue Rule.** Score is never coloured. Magnitude is carried by dot diameter and ink weight; the only hue a score may wear is the flashlight ring, and only when the offer is selected or shortlisted.
+**The Two Blues Rule.** Action Blue fills the action; Link Blue marks links, focus and the live item. No third accent and no gradients.
+
+**The 4.5 Floor Rule.** Secondary text is never lighter than Secondary Ink on its ground. Lighter greys are for non-text marks only.
 
 ## Typography
 
-**Display Font:** Spectral italic, self-hosted (300 and 400, italic and roman, latin and latin-ext), with ui-serif and Georgia as fallback
-**Body Font:** Geist variable, self-hosted (100 to 900), with ui-sans-serif and system-ui as fallback
-**Label/Mono Font:** Geist for labels; ui-monospace, SF Mono or Menlo only for code and YAML
+**Display font:** Inter, variable and committed (two local woff2 subsets, weights 100 to 900), set through the `font-display` utility at optical size 32, weight 700 and -0.02em tracking. It names pages and things.
+**Body font:** Switzer when the owner's local files are present in the git-ignored data folder, otherwise Inter, then ui-sans-serif and system-ui. It carries everything else, section headings included.
+**Mono:** the system monospace (ui-monospace, SF Mono, Menlo), for raw identifiers only.
 
-**Character:** A cartographer's italic for names over a precise, engineered sans for every number. The serif names the objects; the sans measures them.
+Figures are tabular in every table and in anything marked `data-tabular` (page descriptions included), so counts and scores line up.
 
 ### Hierarchy
 
-- **Display** (Spectral italic 400, 34px, line-height 1.05, -0.01em): page titles in the page header, over a hairline rule.
-- **Headline** (Spectral italic 400, 20px, line-height 1.25): every card and plate title (the shared card title carries this voice by default, such as "Tonight's sky" and "Next 7 days"); pipeline stage names at 18px; the wordmark in the rail. Sub-headings inside a plate (such as interview-prep sections) step down to Geist 500 at 14px in full ink.
-- **Title** (Spectral italic 400, 17px, line-height 1.2): offer titles in the table and the mobile list, company names on pipeline cards (16px), star labels in the sky chart (13px).
-- **Figure** (Geist 600, 24px, -0.02em, tabular): dashboard counts and the large score.
-- **Body** (Geist 400, 14px): table cells, rates, sources, dates, descriptions. `ss01` is on globally.
-- **Label** (Geist 500, 12px): table heads, figure-strip labels, status annotations, the magnitude key, chart axis text, metadata lines under titles (400).
+- **Display** (700, 36 px rising to 48 px from the small breakpoint, line-height 1): the Big Figure value, on Metrics only.
+- **Page title** (700 display, 34 px, line-height 1.05, balanced): the `h1` in every page header.
+- **Entity title** (700 display, 24 px rising to 30 px): the offer title on its decision card; a company name on its page at 30 px. Offer titles in lists use the display face at 17 px, regular weight.
+- **Title** (700 display, 18 px, line-height 1.25): the Pass header title and pipeline column names.
+- **Section** (600 text face, 14 to 18 px): the heading that opens a ruled section; 18 px on Metrics, 14 px in side columns and the drawer.
+- **Body** (400, 15 px, line-height 1.45): the default for the whole app.
+- **Body small** (400, 14 px): facts under a title, buttons, rail items, fold summaries, trends.
+- **Label** (500, 12 px, Secondary Ink): the label over each Pass field.
+- **Key cap** (500, 11 px): the key printed inside a button.
 
 ### Named Rules
 
-**The Two Voices Rule.** Spectral italic names things; Geist measures them. Never set a number, label, button or table head in Spectral, and never set a page, offer, company or stage name in Geist.
-
-**The Tabular Rule.** Every table and every element marked as a count uses tabular figures, so columns of numbers align on the plate.
+**The Rationed Display Rule.** The display optical size names things (pages, offers, companies, pipeline columns); section headings stay in the text face. Display-size figures (36 px and up) belong to the Big Figures on Metrics and nowhere else.
 
 ## Layout
 
-A fixed navy rail (256px, collapsible to icons) on the left, a 48px top bar holding the rail toggle and theme switch, and one work area capped at 1536px wide with a 16px gutter on small screens and 32px from md up (24px / 32px vertical). Spacing runs on a 4px unit.
+A 16 rem rail beside the content, collapsible to icons and opening over the page on a phone. A 48 px top bar holds the rail toggle, the notifications bell with its unread count, and the theme toggle. The content column is centred at up to 96 rem, with 16 px side padding and 24 px top and bottom on a phone, 32 px on both axes from the medium breakpoint (768 px); a page can opt out of the cap to run full bleed (the pipeline board).
 
-Each screen has one dominant work area under a page header: Spectral title, a Geist description line, actions top right, then a hairline rule and 24px before the content. Tables use 36px heads and cells padded 6px by 12px (16px at the row ends), giving offer rows of about 48px with a title over a metadata line. Below md, the offers table becomes a ruled list of two-line entries.
+Every page opens with the same header: the page title, a one-line description in Secondary Ink, actions on the right, and a rule below (20 px above it, 24 px after it). Below that, content stacks as ruled sections: each starts with a 1 px top rule and 20 px of space, then its heading, an optional description and its body. Two-column detail pages (offer, company) keep the reading column on the left and a narrower column of side sections (people, outreach, contact log, notes) on the right; on a phone they stack.
 
-The dashboard opens with a figure strip: a single ruled plate divided into 2, 4 or 7 cells (by breakpoint), each a label over a figure. Committed hours sits in the last cell as a hard, visible budget: a 6px ruled bar filled in ink, turning destructive when over. Plates below use a 3-column grid (the sky chart takes two).
-
-The pipeline is a horizontal run of 256px stage columns that share their borders (each overlaps the previous by 1px), so the board reads as one ruled plate.
-
-## Elevation & Depth
-
-Flat by default. Every small shadow token (`2xs` to base) is `none`, so surfaces at rest are separated by hairline rules and tonal plates only: paper, plate, popover in light; ground, plate, popover in dark. Shadows exist only for layers that float above the plate or are being moved, and they are soft navy (black in dark), never hard or offset.
-
-### Shadow Vocabulary
-
-- **Float** (`box-shadow: 0 8px 24px -12px rgb(10 16 33 / 0.28)`): menus and popovers.
-- **Lift** (`box-shadow: 0 12px 32px -12px rgb(10 16 33 / 0.32)`): a pipeline card while it is dragged.
-- **Overlay** (`0 16px 40px -16px` at 0.36, `0 24px 56px -20px` at 0.4): sheets and dialogs.
+Spacing runs on a 4 px unit. Every screen works at 390 px wide without horizontal page scroll: the Pass reflows (primary fields stack from the small breakpoint, 640 px, down; secondary fields go two per row), wide tables scroll inside their own frame, and text breaks long words rather than overflowing.
 
 ### Named Rules
 
-**The Ruled Plate Rule.** Nothing rests on a shadow. If two panels need separating at rest, draw a rule or change the plate tone.
+**The Ruled Section Rule.** A new topic on a page starts with a hairline and a heading, not a new box. A bordered card holds one self-contained thing (the Pass, a source, a settings group, a Today list); a card never sits inside another card.
+
+## Elevation & Depth
+
+Flat at rest. Cards, inputs and outline buttons sit on the page with a hairline and no shadow; depth comes from the tonal step between page, card and the Pass header band. The resting shadow tokens are a transparent shadow (`0 0 #0000`) rather than `none`, because `none` in a shadow list also drops focus rings drawn with box-shadow.
+
+**Shadow Vocabulary** (overlays only):
+
+- `md` (`0 8px 24px -12px rgb(0 0 0 / 0.18)`, 0.6 alpha in dark): menus and popovers.
+- `lg` (`0 12px 32px -12px rgb(0 0 0 / 0.22)`, 0.65 in dark): dialogs and the application drawer.
+- `xl` and `2xl` (0.26 and 0.3 alpha, 0.7 and 0.75 in dark): reserved for larger floating surfaces.
+
+**The Flat Card Rule.** A card never lifts, at rest or on hover; only things that float over the page (menus, dialogs, sheets, toasts) cast a shadow.
 
 ## Shapes
 
-Square-ish and drafted. The base radius is 3px; the scale tops out at 4px for cards and plates, with 2px for annotations, pipeline cards and the unread count. Circles are reserved for stars: magnitude dots, the flashlight ring and the radar mark. Borders are 1px hairlines; the selection ring is 1.5px. Dashed strokes mean "not yet": the unscored dot, the filtered status, an empty pipeline.
+Two shape families. Actions are pills: every button, filter chip and the bell are fully rounded, from the 24 px extra-small button to the 40 px large one. Containers are gently rounded: the Pass and cards at 14 px, dialogs at 10 px, inputs, rail items and bordered lists at 8 px, badges at 6 px, key caps at 5 px. Inside a Pass, slots are divided by 1 px rules only, and the card clips its header band to its corners. Score dots are circles whose diameter carries the score class: 12 px strong, 8 px possible, 4 px weak, a dashed 8 px ring when unscored.
 
 ## Components
 
 ### Buttons
 
-Precise and quiet; only the primary action carries colour.
+Pills with a medium 14 px label; a button with a shortcut prints its key cap after the label through the `shortcut` prop.
 
-- **Shape:** drafted corners (3px), 36px tall (32px small, 24px extra small).
-- **Primary:** flashlight vermilion fill with white text (night: vermilion with ground-navy text), 16px horizontal padding. One per screen region, for the main action (Import, Save).
-- **Hover / Focus:** fill drops to 90%; focus draws the vermilion outline plus a 3px vermilion ring at 50%. Disabled is 50% opacity.
-- **Outline / Ghost / Secondary:** plate fill with a hairline (outline), transparent with an accent wash on hover (ghost), secondary tint (secondary). No resting shadow.
+- **Primary:** Action Blue fill, white text; hover at 90%.
+- **Outline:** page fill with a hairline (input-tinted fill in dark); hover takes the quiet fill.
+- **Secondary:** quiet fill; hover at 80%. **Ghost:** no fill until hover. **Link:** blue text, underline on hover.
+- **Destructive:** Bad fill with white text (60% in dark).
+- **Sizes:** 24, 32, 36 (default) and 40 px tall; square icon variants at the same heights.
+- **States:** keyboard focus turns the border Link Blue and adds a 3 px Link Blue ring at 50%; a disabled primary turns neutral (Muted surface, secondary ink, full opacity), so an unavailable action never reads as a washed-out blue; other disabled buttons drop to 50% opacity; none takes pointer events; an invalid control takes a Bad border and ring.
 
-### Status annotations
+### Key Cap
 
-- **Style:** 12px Geist medium, 2px corners, 2px by 6px padding. Applied and Shortlisted are tinted (45% border, 10% wash, full-strength ink); New sits on a plain hairline; spent states (Dismissed struck through, Filtered dashed, Archived bare) fall back to grey.
-- **State:** these are annotations, not pills; they never use a solid fill.
+A small capsule (20 px tall, at least 20 px wide, 5 px corners, a border at 30% of the current colour, 11 px medium) showing the key for an action. It inherits the colour of what it sits in, so it reads on a blue pill and on a quiet one. Hidden from screen readers; the shortcut is announced elsewhere.
 
-### Cards / Plates
+### Navigation rail
 
-- **Corner Style:** 4px.
-- **Background:** plate white / indigo plate on chart paper / night ground.
-- **Shadow Strategy:** none (see Elevation).
-- **Border:** one hairline.
-- **Internal Padding:** 24px; titles in the headline voice (Spectral italic 400, 20px), which is the card title's default.
+Grouped by what the owner is doing. Today stands alone at the top. **Search** holds Offers, Companies and People. **Process** holds Pipeline, Quick reply and Metrics. The foot, under a rule, holds Sources and Settings. There is no Notifications entry: the bell in the top bar replaces it, with the unread count in an Action Blue capsule. The brand row (the radar mark and "Job Radar" in the display face at 20 px) sits above a rule.
 
-### Inputs / Fields
+Items are 36 px tall with 8 px corners, a 16 px icon and the label in Rail ink. The active item takes the quiet fill, Ink and medium weight, and its icon turns Action Blue; the item itself is never filled with blue. Today, Offers and Pipeline show a tabular count (due, to review, live) with a spoken label.
 
-- **Style:** hairline input-rule stroke, 3px corners, 36px tall, Geist 14px; the filter toolbar is a single wrapped row of selects labelled "Field: value".
-- **Focus:** vermilion outline and ring; the text caret is vermilion everywhere.
+### The Pass (offer decision card)
 
-### Navigation
+The four-slot card that carries the decision on one offer, in the triage preview beside the offer list and at the top of the offer page: a 14 px card with a hairline on the Card ground.
 
-- **Style:** the rail is the night sky in both themes. Radar mark and Spectral wordmark at the top over a rail rule; seven Geist links, 36px tall, with lucide icons.
-- **Active:** rail-active fill, chalk text in medium weight, icon in flashlight vermilion. The unread count is a 2px-cornered vermilion chip.
-- **Mobile:** the rail collapses to an off-canvas sheet behind the top-bar toggle.
+1. **Header:** the quiet fill at 60% with a rule below; the title in the display face, facts in 14 px Secondary Ink, a status badge, and the score (dot plus figure) on the right.
+2. **Primary fields:** up to three verdicts side by side ("Can I take it?", "How a recruiter sees it", "What they will miss"), divided by vertical rules, stacked on a phone.
+3. **Secondary fields:** a denser 14 px row of detail, four across (two on a phone), with a rule above.
+4. **Actions:** the next step on the left and a wrapping row of pill buttons with key caps, 8 px gaps, a rule above, the primary action last.
 
-### Data table
+Each field is a 12 px medium label in Secondary Ink over its value. As built, the Pass is the offer's decision card (on the offer page and in the triage view); companies and people are table rows and ruled detail pages. Direction A also imagined Passes for them: that is recorded for the owner's check, not a rule here.
 
-- **Rows:** hairline rule between rows, accent wash at 55% on hover and while a row menu is open, full accent when selected; 150ms colour transition.
-- **Cells:** magnitude cell first, title in the title voice over a 12px metadata line, rate right-aligned and tabular, "Rate unknown" in slate.
+### Fold
 
-### Magnitude dot (signature)
+A `<details>` block for long or generated text: a rule above, 12 px vertical padding, a chevron that turns 90 degrees when open, the title in medium weight and a two-line summary in Secondary Ink that hides when open. The body indents 24 px. The open or closed choice is remembered per kind of block on this device, and the fold still works without storage. Stacked folds make the offer page's reading column a ruled list.
 
-A 16px cell holding a filled circle on one ramp: strong 12px in full ink, possible 8px in possible ink, weak 4px in weak ink, unscored an 8px dashed weak circle. The figure sits beside it in Geist 600, weak scores in slate. A selected or shortlisted offer adds a 1.5px flashlight ring drawn 4px outside the dot.
+### Capped list
 
-### Tonight's sky (signature)
+Shows at most three items, then "N more" in 14 px Secondary Ink that opens the rest in place.
 
-The dashboard plots open scored offers as a star field inside a ruled coordinate frame: age on x (today on the right), score on y, with the 60 and 80 thresholds as faint declination lines and tick marks on both axes. Stars use the magnitude ramp, shortlisted stars wear the flashlight ring, hover and focus draw a second faint ring, and the five brightest strong offers are labelled with their company name in Spectral italic, set right of the star, or left of it when the name would cross the frame's right edge, so labels never leave the plate. A key below repeats the ramp. Every star is a link to its offer.
+### Big Figure
 
-### Save bar
+A label (14 px medium, Secondary Ink), a value in Display with tabular figures, and an optional trend written in words (14 px Secondary Ink). Used only for the row of top figures on Metrics.
 
-A sticky bar at the foot of the settings form: an opaque page-background fill (never translucent over content), one hairline, 2px corners, 8px by 12px padding, an unsaved count in slate on the left and the actions on the right. With no unsaved changes, only its buttons dim (to 80%); the bar itself never fades.
+### Tables
 
-### Radar mark
+Hairline rows, either on the page or inside one bordered frame; Secondary Ink column heads, tabular figures, names in medium Ink as links. Used for the offers table view, companies, people and the weekly targets.
 
-The brand radar drawn as a chart reticle: two rings, crosshair ticks, a sweep line and one vermilion object under the eye.
+### Inputs
 
-### Capacity bar
+36 px tall, 8 px corners, an Input Rule border, transparent fill (input-tinted in dark), 16 px text on a phone so mobile browsers do not zoom and 14 px from the medium breakpoint, placeholder in Secondary Ink. Focus uses the same border-plus-ring as buttons.
 
-A 6px bar inside a 25% ink hairline frame, filled in 70% ink up to committed hours; over budget it fills destructive. It is the one bar on the dashboard and it is never decorative.
+### Focus
+
+Two marks, both Link Blue. Links, fold summaries and other plain focusable elements take the global outline: 2 px solid at a 2 px offset. Buttons, inputs, badges and tabs suppress the outline and draw a Link Blue border with a 3 px ring at 50%; rail items draw a 2 px Link Blue ring. Every focusable element shows one of these on keyboard focus.
 
 ## Do's and Don'ts
 
 ### Do:
 
-- **Do** read every score through the magnitude dot on the fixed ramp (12 / 8 / 4px, dashed when unscored), on every screen that shows a score.
-- **Do** reserve vermilion for live state: selection, focus, the active nav icon, the primary action, drag, unread.
-- **Do** set page, offer, company and stage names in Spectral italic, and every number, label and control in Geist with tabular figures.
-- **Do** separate panels with 1px hairline rules and plate tone; keep corners at 4px or less.
-- **Do** keep transitions to 150 to 200ms colour and opacity changes, and let them snap under reduced motion.
-- **Do** keep the rail navy in both themes and design every screen in both plate and night.
+- **Do** open each new topic with a ruled section (a 1 px top rule, 20 px, a heading) instead of a new card.
+- **Do** use the Pass for the decision on an offer, with its four slots in order.
+- **Do** pair every ok, warn and bad colour with a word.
+- **Do** keep secondary text at Secondary Ink (#5e5e63 light, #a1a1a6 dark) or darker against its ground.
+- **Do** give a button that has a keyboard shortcut its key cap through the `shortcut` prop.
+- **Do** fold long or generated text, and cap lists at three with "N more".
+- **Do** keep tabular figures in tables and counts.
+- **Do** check both themes and a 390 px width.
+- **Do** serve fonts locally: Inter committed, Switzer only from the git-ignored data folder.
 
 ### Don't:
 
-- **Don't** colour scores or use coloured score pills; magnitude is size and ink weight.
-- **Don't** introduce a second accent colour or use vermilion for decoration.
-- **Don't** put resting shadows on cards or plates; shadows are for floating and dragged layers only.
-- **Don't** use rounded cards above 4px or pill-shaped status badges.
-- **Don't** set labels, buttons or figures in Spectral, or names in Geist.
-- **Don't** add uppercase, letter-spaced section labels above titles; the Spectral title names the section on its own.
+- **Don't** nest a card inside a card, or wrap a ruled section in a box.
+- **Don't** use Big Figure or display-size numbers outside Metrics.
+- **Don't** signal a state, a score class or a status by colour alone, or code scores by hue.
+- **Don't** add a third accent colour or gradients, and don't fill the active rail item with blue.
+- **Don't** put a resting shadow on a card or lift it on hover; shadows are for floating overlays.
+- **Don't** set a shadow token to `none`; use the transparent shadow so focus rings survive.
+- **Don't** suppress the focus outline on a control without drawing the ring instead.
+- **Don't** add a Notifications entry to the rail; the bell owns it.
+- **Don't** commit Switzer files or load any font from the network.

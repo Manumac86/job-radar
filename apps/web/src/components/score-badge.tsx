@@ -5,7 +5,7 @@ type ScoreClass = "strong" | "possible" | "weak";
 /**
  * Score as stellar magnitude (surface brief src-app, signature move): one fixed ramp on every
  * screen. The dot's diameter carries the class; the figure carries the score. Colour stays ink:
- * the only hue on a score is the flashlight ring, and only when the offer is selected.
+ * the only hue on a score is the link-blue ring, and only when the offer is selected.
  */
 export const MAGNITUDE: Record<ScoreClass, { size: number; className: string; label: string }> = {
   strong: { size: 12, className: "bg-strong", label: "Strong match" },
@@ -37,7 +37,7 @@ export function MagnitudeDot({
         <span className="size-2 rounded-full border border-dashed border-weak" />
       )}
       {ringed ? (
-        <span className="absolute -inset-1 rounded-full border-[1.5px] border-flashlight" />
+        <span className="absolute -inset-1 rounded-full border-[1.5px] border-link" />
       ) : null}
     </span>
   );

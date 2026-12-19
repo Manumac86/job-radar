@@ -78,6 +78,90 @@
       "when": 1795431722793,
       "tag": "0010_people_company_optional",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1796149735239,
+      "tag": "0011_work_eligibility",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1796152782645,
+      "tag": "0012_recruiter_lens",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1797507052530,
+      "tag": "0013_apply_with_context",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1797508453532,
+      "tag": "0014_cited_generated_text",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1797511197439,
+      "tag": "0015_offer_snooze",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1797518910786,
+      "tag": "0016_target_companies",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1797520231616,
+      "tag": "0017_ats_target_companies",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1797527938547,
+      "tag": "0018_company_people_outreach",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1797530521537,
+      "tag": "0019_weekly_plan",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1797532512902,
+      "tag": "0020_interview_story_bank",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1797533803001,
+      "tag": "0021_conversations_and_reposts",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1797711157155,
+      "tag": "0022_cv_checks",
+      "breakpoints": true
     }
   ]
 }

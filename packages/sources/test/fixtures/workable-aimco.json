@@ -1,0 +1,40 @@
+{
+  "name": "Aimco Fictional",
+  "description": "A fictional company for tests.",
+  "jobs": [
+    {
+      "title": "Senior Platform Engineer",
+      "shortcode": "A1B2C3",
+      "url": "https://apply.workable.com/j/A1B2C3",
+      "application_url": "https://apply.workable.com/j/A1B2C3/apply",
+      "employment_type": "Full-time",
+      "telecommuting": true,
+      "department": "Engineering",
+      "city": "Lisbon",
+      "state": "",
+      "country": "Portugal",
+      "description": "<p>Build agentic RAG features in <b>TypeScript</b>.</p>",
+      "published_on": "2026-12-10"
+    },
+    {
+      "title": "Contract Data Engineer",
+      "shortcode": "D4E5F6",
+      "url": "https://apply.workable.com/j/D4E5F6",
+      "employment_type": "Contract",
+      "telecommuting": false,
+      "locations": [
+        {
+          "city": "Zurich",
+          "region": "Zurich",
+          "country": "Switzerland",
+          "countryCode": "CH",
+          "hidden": false
+        },
+        { "city": "Basel", "country": "Switzerland", "countryCode": "CH", "hidden": true }
+      ],
+      "description": "<p>Pipelines and evaluations.</p>",
+      "created_at": "2026-12-01"
+    },
+    { "title": "", "shortcode": "EMPTY1" }
+  ]
+}

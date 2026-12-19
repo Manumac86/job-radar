@@ -29,4 +29,8 @@ export interface WorkerContext {
   telegram?: TelegramService | null;
   browser?: BrowserSessions;
   llm?: { client: LlmClient; budget: LlmBudget };
+  /** Data directory (for adapters that read files). */
+  dataDir?: string;
+  /** Fetch used by "Check board"; tests pass a fake one (ats-target-companies D3). */
+  boardFetch?: typeof fetch;
 }

@@ -8,17 +8,22 @@ import {
   getOffer,
   INTERVIEW_TYPES,
   moveStage,
+  setApplicationContact,
   setApplicationCv,
+  CONTACT_TYPES,
   setNextStep,
   stageExists,
   updateInterview,
   upsertEngagement,
+  CONVERSATION_KINDS,
+  createConversation,
+  deleteConversation,
 } from "@job-radar/db";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { cvSentFor } from "@/lib/profile";
+import { cvOptions, cvSentFor } from "@/lib/profile";
 import { workerFetch } from "@/lib/worker";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; error: string };
@@ -208,16 +213,66 @@ export async function generateInterviewPrep(applicationId: number): Promise<Acti
 }
 
 /** Changes the CV recorded as sent for an application (cv-variants D5). */
-export async function setCvSent(applicationId: number, cvId: string): Promise<ActionResult> {
+const detailsInput = z.object({
+  cv: z.string().min(1).max(80).nullable(),
+  contact: z.enum(CONTACT_TYPES),
+});
+
+/** Fills in the CV sent and the contact in one step (apply-with-context D4). */
+export async function saveApplicationDetails(
+  applicationId: number,
+  input: z.input<typeof detailsInput>,
+): Promise<ActionResult> {
+  const r = detailsInput.safeParse(input);
   const app = getApplication(db(), applicationId);
-  if (!app) return { ok: false, error: "Application not found" };
-  const cv = cvSentFor(cvId);
-  if (!cv) return { ok: false, error: "That CV variant no longer exists" };
+  if (!r.success || !app) return { ok: false, error: "Invalid request" };
+  const variantsExist = cvOptions().length > 1;
+  const cv = r.data.cv ? cvSentFor(r.data.cv) : null;
+  if (r.data.cv && !cv) return { ok: false, error: "That CV variant no longer exists" };
+  if (variantsExist && !cv && !app.cvVariant) return { ok: false, error: "Choose the CV you sent" };
   try {
-    setApplicationCv(db(), applicationId, cv);
+    if (cv) setApplicationCv(db(), applicationId, cv);
+    setApplicationContact(db(), applicationId, r.data.contact);
   } catch (err) {
     return failure(err);
   }
   refresh(app.offerId);
-  return { ok: true, message: `CV sent: ${cv.name}` };
+  return { ok: true, message: "Details saved" };
+}
+
+const conversationInput = z.object({
+  occurredOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date"),
+  kind: z.enum(CONVERSATION_KINDS),
+  note: z.string().trim().max(1000).nullable(),
+  applicationIds: z.array(z.number().int().positive()).min(1).max(20),
+});
+
+/** One conversation, linked to one or more applications; no stage moves (conversations-and-reposts D1). */
+export async function logConversation(
+  input: z.input<typeof conversationInput>,
+): Promise<ActionResult> {
+  const r = conversationInput.safeParse(input);
+  if (!r.success) return { ok: false, error: r.error.issues[0]?.message ?? "Invalid request" };
+  try {
+    createConversation(db(), r.data);
+  } catch (err) {
+    return failure(err);
+  }
+  revalidatePath("/pipeline");
+  revalidatePath("/metrics");
+  revalidatePath("/");
+  const n = r.data.applicationIds.length;
+  return {
+    ok: true,
+    message: n > 1 ? `Conversation logged on ${n} applications` : "Conversation logged",
+  };
+}
+
+export async function removeConversation(id: number): Promise<ActionResult> {
+  if (!Number.isInteger(id)) return { ok: false, error: "Invalid request" };
+  deleteConversation(db(), id);
+  revalidatePath("/pipeline");
+  revalidatePath("/metrics");
+  revalidatePath("/");
+  return { ok: true, message: "Conversation removed" };
 }

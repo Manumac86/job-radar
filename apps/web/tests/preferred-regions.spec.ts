@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openFold } from "./folds";
 import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -37,5 +38,6 @@ test("hybrid and preferred regions are edited in the Location section", async ({
 test("the offer shows the preferred-region bonus next to the model score", async ({ page }) => {
   await page.goto("/offers");
   await page.getByRole("link", { name: "RAG Consultant" }).click();
+  await openFold(page, "why");
   await expect(page.getByText(/Model 65 · \+5 preferred region \(Spain\)/)).toBeVisible();
 });

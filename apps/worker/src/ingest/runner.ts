@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import {
   appTimeZone,
   budgetDay,
@@ -14,6 +16,8 @@ import {
   updateSource,
   type Db,
   type Run,
+  boardsToPoll,
+  recordBoardRead,
 } from "@job-radar/db";
 import {
   SessionExpiredError,
@@ -104,6 +108,17 @@ export async function executeRun(
       fetch: fetcher,
       log: addLine,
       dataDir: deps.dataDir,
+      // The company list drives ATS polling and records each board read (ats-target-companies).
+      // While a companies.yaml is still there (not imported, e.g. invalid), the adapters read it
+      // and report its errors in the run log, as before.
+      atsBoards: existsSync(join(deps.dataDir, "profile", "companies.yaml"))
+        ? undefined
+        : {
+            list: (ats) => boardsToPoll(deps.db, ats),
+            report: (board, result) => {
+              if (board.id) recordBoardRead(deps.db, board.id, result);
+            },
+          },
       browser: deps.browser,
       mail: deps.mail,
       reportError: (message) => {

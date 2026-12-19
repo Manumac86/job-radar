@@ -3,6 +3,8 @@ import { expect, test } from "@playwright/test";
 test("filters strong contract offers, sorted by score descending", async ({ page }) => {
   await page.goto("/offers");
   await expect(page.getByTestId("offer-row").first()).toBeVisible();
+  // The filters fold behind "Filters (n)" until one is set (redesign 5.1).
+  await page.getByTestId("filters").locator("summary").click();
 
   await page.getByTestId("filter-class").click();
   await page.getByRole("option", { name: "Strong (80+)" }).click();
@@ -28,6 +30,7 @@ test("filters strong contract offers, sorted by score descending", async ({ page
 
 test("free-text search narrows the list", async ({ page }) => {
   await page.goto("/offers");
+  await page.getByTestId("filters").locator("summary").click();
   await page.getByLabel("Search offers").fill("Tailspin");
   await expect(page).toHaveURL(/q=Tailspin/);
   await expect(page.getByTestId("offer-row")).toHaveCount(1);

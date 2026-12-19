@@ -3,7 +3,14 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-export function PeriodSelect({ value }: { value: number }) {
+/** 7, 30 or 90 days, and "All" where a page offers it (Metrics). */
+export function PeriodSelect({
+  value,
+  withAll = false,
+}: {
+  value: number | "all";
+  withAll?: boolean;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -20,6 +27,7 @@ export function PeriodSelect({ value }: { value: number }) {
         <TabsTrigger value="7">7 days</TabsTrigger>
         <TabsTrigger value="30">30 days</TabsTrigger>
         <TabsTrigger value="90">90 days</TabsTrigger>
+        {withAll ? <TabsTrigger value="all">All</TabsTrigger> : null}
       </TabsList>
     </Tabs>
   );

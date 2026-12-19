@@ -10,7 +10,15 @@ import {
 } from "@job-radar/core";
 import { and, asc, eq, inArray, isNotNull, ne, notInArray, or, sql } from "drizzle-orm";
 import type { Db } from "../client";
-import { applications, companies, offerPeople, offers, people } from "../schema";
+import {
+  applications,
+  companies,
+  contactLog,
+  offerPeople,
+  offers,
+  people,
+  type PersonKind,
+} from "../schema";
 import { upsertCompany } from "./offers";
 import { addTimelineEvent } from "./timeline";
 
@@ -29,6 +37,8 @@ export interface PersonFields {
   phone: string | null;
   other: string | null;
   note: string | null;
+  /** Who they are to the search (company-people-outreach D1); absent keeps the current one. */
+  kind?: PersonKind | null;
 }
 
 export class PeopleError extends Error {
@@ -351,7 +361,15 @@ export function listPeopleWithOffers(
   }));
 }
 
-const MERGE_FIELDS = ["role", "companyId", "linkedinUrl", "email", "phone", "other"] as const;
+const MERGE_FIELDS = [
+  "role",
+  "companyId",
+  "linkedinUrl",
+  "email",
+  "phone",
+  "other",
+  "kind",
+] as const;
 
 /**
  * Merges `removeId` into `keepId` (D5): links move, empty fields are filled, notes are joined,
@@ -384,6 +402,8 @@ export function mergePeople(db: Db, keepId: number, removeId: number): PersonWit
       .set({ ...fill, note, updatedAt: new Date() })
       .where(eq(people.id, keepId))
       .run();
+    // The contact log follows the person (company-people-outreach D3).
+    tx.update(contactLog).set({ personId: keepId }).where(eq(contactLog.personId, removeId)).run();
     tx.delete(people).where(eq(people.id, removeId)).run();
   });
   const merged = getPerson(db, keepId);

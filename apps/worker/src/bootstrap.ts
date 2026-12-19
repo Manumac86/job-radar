@@ -27,22 +27,30 @@ import {
   type ImapAccount,
   type PageReader,
   type ReadOnlyImap,
+  createPoliteFetcher,
 } from "@job-radar/sources";
 import cron from "node-cron";
 import { config } from "./config";
 import type { WorkerContext } from "./context";
 import { Scheduler } from "./ingest/scheduler";
+import { importCompaniesFileOnce } from "./ingest/company-file";
 import { renormalizeTitles } from "./ingest/pipeline";
 import { syncSources } from "./ingest/sources-sync";
 import { errorMessage, log } from "./log";
 import { DraftService } from "./drafts/service";
 import { Notifier } from "./notifier";
-import { strongMatchNotification } from "./notifications/messages";
+import { notifyScoredOffer } from "./notifications/scored";
 import { createDigestIfDue } from "./notifications/digest";
 import { TelegramService } from "./notifications/telegram";
 import { ProfileService } from "./profile-service";
-import { ScoringService } from "./scoring/service";
-import { sendFollowUpReminders, sendInterviewReminders, suggestNoResponse } from "./pipeline/jobs";
+import { ScoringService, recomputeOnWeightChange } from "./scoring/service";
+import {
+  backFromSnooze,
+  sendFollowUpReminders,
+  sendOutreachFollowUps,
+  sendInterviewReminders,
+  suggestNoResponse,
+} from "./pipeline/jobs";
 import { PrepService } from "./pipeline/prep";
 import { LearningService } from "./learning/service";
 import { MailService } from "./mail/service";
@@ -70,6 +78,8 @@ export interface Worker extends Required<
   profile: ProfileService;
   telegram: TelegramService | null;
   browser: BrowserSessions;
+  dataDir: string;
+  boardFetch?: typeof fetch;
   start(): void;
   stop(): void;
 }
@@ -82,6 +92,7 @@ export function createWorker(
     researchClient?: ResearchClient;
     newPageReader?: () => PageReader;
     mailConnect?: (account: ImapAccount) => ReadOnlyImap;
+    boardFetch?: typeof fetch;
   } = {},
 ): Worker {
   const db = options.db ?? openDatabase();
@@ -124,6 +135,7 @@ export function createWorker(
     });
   });
   const scoring = new ScoringService({ db, profile, client, budget, notifier });
+  recomputeOnWeightChange(profile, scoring);
   const drafts = new DraftService({ db, profile, client, budget });
 
   const learning = new LearningService({ db, profile, client, budget, notifier });
@@ -137,7 +149,15 @@ export function createWorker(
     budget,
     ...(options.newPageReader ? { newReader: options.newPageReader } : {}),
   });
-  const prep = new PrepService({ db, profile, client, budget, notifier, research });
+  const prep = new PrepService({
+    db,
+    profile,
+    client,
+    budget,
+    notifier,
+    research,
+    suggestStories: (offerId) => drafts.suggestStoriesFor(offerId, { onlyIfMissing: true }),
+  });
   const mail = new MailService({
     db,
     profile,
@@ -167,6 +187,8 @@ export function createWorker(
     if (p && !isEmptyProfile(p)) scoring.enqueue(openOfferIdsForCompany(db, row.companyId));
   });
   scoring.onScored((offer, score) => {
+    // Strong match, or a possible match posted in the last 48 hours (fresh-offer-alert D1).
+    notifyScoredOffer(db, notifier, offer, score);
     if (score.scoreClass !== "strong") return;
     if (offer.companyId && profile.get()?.preferences.research.auto_strong) {
       try {
@@ -175,7 +197,6 @@ export function createWorker(
         log.warn("research request failed", { offerId: offer.id, error: errorMessage(err) });
       }
     }
-    notifier.notify(strongMatchNotification(offer, score));
     void drafts.autoDraft(offer.id);
   });
   const browser = new BrowserSessions({
@@ -197,6 +218,14 @@ export function createWorker(
     mail: mail.alertConnector(),
     portal,
     onNewOffers: (ids) => scoring.enqueue(ids),
+    // Test mode: source runs fetch through the same fake as "Check board", never the network
+    // (gate 5 finding on A-0059).
+    ...(options.boardFetch
+      ? {
+          fetcherFactory: (onLog: (l: string) => void) =>
+            createPoliteFetcher({ onLog, minIntervalMs: 0, fetchImpl: options.boardFetch }),
+        }
+      : {}),
   });
 
   const tasks: { stop: () => void }[] = [];
@@ -215,6 +244,8 @@ export function createWorker(
     llm: { client, budget },
     telegram,
     browser,
+    dataDir: config.dataDir,
+    ...(options.boardFetch ? { boardFetch: options.boardFetch } : {}),
     start() {
       const closed = failStaleRuns(db);
       if (closed) log.warn("closed runs interrupted by a restart", { count: closed });
@@ -222,6 +253,12 @@ export function createWorker(
       if (requeued) log.warn("re-queued offers interrupted while scoring", { count: requeued });
       const retitled = renormalizeTitles(db);
       if (retitled !== null) log.info("offer titles normalized again", { changed: retitled });
+      // The old companies file joins the company list once (ats-target-companies D2).
+      try {
+        importCompaniesFileOnce(db, config.dataDir);
+      } catch (err) {
+        log.error("companies file not imported", { error: errorMessage(err) });
+      }
       syncSources(db, adapters, profile.get()?.preferences ?? null);
       ensureManualSource(db);
       scheduler.start();
@@ -231,6 +268,7 @@ export function createWorker(
       const researchRequeued = resetInterruptedResearch(db);
       if (researchRequeued) log.warn("re-queued interrupted research", { count: researchRequeued });
       research.sweep();
+      backFromSnooze(db);
       tasks.push(
         cron.schedule("*/10 * * * *", () => research.sweep(), { name: "research-sweep" }),
         cron.schedule("*/10 * * * *", () => scoring.sweep(), { name: "scoring-sweep" }),
@@ -252,11 +290,16 @@ export function createWorker(
         cron.schedule(
           "37 * * * *",
           () => {
-            const days = profile.get()?.preferences.notifications.follow_up_days ?? [];
-            sendFollowUpReminders(db, notifier, days);
+            const prefs = profile.get()?.preferences.notifications;
+            sendFollowUpReminders(db, notifier, prefs?.follow_up_days ?? []);
+            sendOutreachFollowUps(db, notifier, prefs?.outreach_follow_up_days ?? null);
           },
           { name: "follow-up-reminders" },
         ),
+        cron.schedule("3 0 * * *", () => backFromSnooze(db), {
+          name: "back-from-snooze",
+          timezone: appTimeZone(),
+        }),
         cron.schedule("20 4 * * *", () => void learning.daily(), {
           name: "learning-daily",
           timezone: appTimeZone(),

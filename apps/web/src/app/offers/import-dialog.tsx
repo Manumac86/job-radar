@@ -22,6 +22,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { importOfferFromLink, importSimpleApplyCsv, type CsvImportCounts } from "./import-actions";
+import { PostLeadForm } from "./post-lead-form";
 
 const today = () => new Date().toLocaleDateString("sv-SE");
 
@@ -46,16 +47,21 @@ export function ImportOfferDialog() {
         <DialogHeader>
           <DialogTitle>Import offers</DialogTitle>
           <DialogDescription>
-            Add one offer from its link, or the matches exported from SimpleApply.
+            Add one offer from its link, the roles of a hiring post, or the matches exported from
+            SimpleApply.
           </DialogDescription>
         </DialogHeader>
         <Tabs defaultValue="link" key={resetKey}>
           <TabsList>
             <TabsTrigger value="link">From a link</TabsTrigger>
+            <TabsTrigger value="post">From a post</TabsTrigger>
             <TabsTrigger value="simpleapply">SimpleApply CSV</TabsTrigger>
           </TabsList>
           <TabsContent value="link">
             <LinkImportForm onDone={() => setOpen(false)} />
+          </TabsContent>
+          <TabsContent value="post">
+            <PostLeadForm onDone={() => setOpen(false)} />
           </TabsContent>
           <TabsContent value="simpleapply">
             <SimpleApplyCsvForm onDone={() => setOpen(false)} />
@@ -254,7 +260,7 @@ function SimpleApplyCsvForm({ onDone }: { onDone: () => void }) {
           ) : null}
           <Link
             className="underline underline-offset-4"
-            href="/offers?source=simpleapply"
+            href="/offers?source=simpleapply&ineligible=1"
             onClick={onDone}
           >
             See SimpleApply offers

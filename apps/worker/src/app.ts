@@ -1,7 +1,7 @@
 import express, { type ErrorRequestHandler } from "express";
 import type { WorkerContext } from "./context";
 import { errorMessage, log } from "./log";
-import { draftRoutes } from "./routes/drafts";
+import { cvCheckRoutes, draftRoutes, storyRoutes } from "./routes/drafts";
 import { importRoutes } from "./routes/import";
 import { simpleApplyRoutes } from "./routes/simpleapply";
 import { prepRoutes } from "./routes/prep";
@@ -9,6 +9,7 @@ import { learningRoutes } from "./routes/learning";
 import { mailRoutes } from "./routes/mail";
 import { portalRoutes } from "./routes/portal";
 import { researchRoutes } from "./routes/research";
+import { boardRoutes } from "./routes/boards";
 import { statusRoutes } from "./routes/status";
 import { notificationRoutes, telegramRoutes } from "./routes/notifications";
 import { profileRoutes } from "./routes/profile";
@@ -28,8 +29,11 @@ export function createApp(ctx: WorkerContext) {
   app.use(profileRoutes(ctx));
   app.use(statusRoutes(ctx));
   app.use(sourceRoutes(ctx));
+  app.use(boardRoutes(ctx));
   app.use(scoringRoutes(ctx));
   app.use(draftRoutes(ctx));
+  app.use(storyRoutes(ctx));
+  app.use(cvCheckRoutes(ctx));
   app.use(prepRoutes(ctx));
   app.use(importRoutes(ctx));
   app.use(simpleApplyRoutes(ctx));

@@ -19,6 +19,7 @@ import {
   importOfferFromUrl,
   type PoliteFetcher,
 } from "@job-radar/sources";
+import type { NormalizedOfferInput } from "@job-radar/core";
 import type { WorkerContext } from "../context";
 import { log } from "../log";
 import { ingestOffers } from "./pipeline";
@@ -37,6 +38,10 @@ export interface ImportResponse {
   existed: boolean;
   applicationId: number | null;
   method: string;
+  /** Being scored now; false for an offer already scored, which keeps its score. */
+  queued: boolean;
+  /** Waiting for a score while scoring is paused or not running; the next sweep scores it. */
+  waiting: boolean;
 }
 
 export function ensureManualSource(db: Db): void {
@@ -72,6 +77,36 @@ export async function importOffer(
     now,
     log: (line) => log.info("offer import", { line }),
   });
+  const { offerId, existed } = storeManualOffer(ctx, offer, now);
+
+  const { queued, waiting } = queueForScoring(ctx, offerId);
+  const application = req.appliedAt
+    ? createApplication(db, { offerId, at: req.appliedAt, note: "Applied outside Job Radar" })
+    : null;
+  log.info("offer imported", { offerId, existed, method });
+  return {
+    offerId,
+    existed,
+    applicationId: application?.id ?? null,
+    method,
+    queued,
+    waiting,
+  };
+}
+
+/**
+ * Stores an offer the owner added (a link or a hiring post), or finds the one Job Radar already
+ * has: same external id, or same company and title within 60 days (job-ingestion spec, "Manual
+ * import"). A new one skips the pre-filter; a filtered or dismissed one comes back.
+ */
+export function storeManualOffer(
+  ctx: WorkerContext,
+  offer: NormalizedOfferInput,
+  now: Date,
+): { offerId: number; existed: boolean } {
+  const { db } = ctx;
+  const profile = ctx.profile.get();
+  if (!profile) throw new ImportError("Profile is invalid; fix it in Settings first");
   ensureManualSource(db);
 
   let existing = findOfferByExternalId(db, offer.externalId);
@@ -115,16 +150,17 @@ export async function importOffer(
     offerId = id;
   }
 
-  const current = getOffer(db, offerId);
-  if (current?.scoreStatus === "awaiting_score") ctx.scoring?.enqueue([offerId]);
-  const application = req.appliedAt
-    ? createApplication(db, { offerId, at: req.appliedAt, note: "Applied outside Job Radar" })
-    : null;
-  log.info("offer imported", { offerId, existed: Boolean(existing), method });
-  return {
-    offerId,
-    existed: Boolean(existing),
-    applicationId: application?.id ?? null,
-    method,
-  };
+  return { offerId, existed: Boolean(existing) };
+}
+
+/** Queues a stored offer for scoring when it awaits a score and scoring is running. */
+export function queueForScoring(
+  ctx: WorkerContext,
+  offerId: number,
+): { queued: boolean; waiting: boolean } {
+  const current = getOffer(ctx.db, offerId);
+  const awaiting = current?.scoreStatus === "awaiting_score";
+  const queued = awaiting && ctx.scoring !== undefined && !ctx.scoring.isPaused();
+  if (queued) ctx.scoring?.enqueue([offerId]);
+  return { queued, waiting: awaiting && !queued };
 }

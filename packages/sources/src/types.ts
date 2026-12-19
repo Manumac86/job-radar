@@ -48,6 +48,16 @@ export interface MailConnector {
   ): Promise<AlertFolderRead[]>;
 }
 
+export type AtsBoardKind = "greenhouse" | "lever" | "ashby" | "workable";
+/** A company's public board: the company list's id when it comes from there. */
+export interface AtsBoard {
+  id?: number;
+  name: string;
+  ats: AtsBoardKind;
+  slug: string;
+  website?: string | null | undefined;
+}
+
 export interface SourceContext {
   sourceId: string;
   /** Source-specific settings from the sources table (and preferences.yaml for YC). */
@@ -60,6 +70,19 @@ export interface SourceContext {
   llm?: { client: LlmClient; budget?: LlmBudget | undefined; model: string } | undefined;
   /** Data directory, for adapters that read config files (companies.yaml). */
   dataDir: string;
+  /**
+   * The companies whose public board to read, from Job Radar's company list, and where each
+   * read is recorded (ats-target-companies D1, D5). Without it the adapters read companies.yaml.
+   */
+  atsBoards?:
+    | {
+        list: (ats: AtsBoardKind) => AtsBoard[];
+        report: (
+          board: AtsBoard,
+          result: { openRoles: number | null; error: string | null },
+        ) => void;
+      }
+    | undefined;
   /** Reads a secret file from secrets/ (null when absent). Never log the value. */
   readSecret?: ((name: string) => string | null) | undefined;
   /** Read-only access to the isolated browser profile (logged-in sources only). */

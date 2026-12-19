@@ -1,9 +1,11 @@
 import {
+  NO_ELIGIBILITY_SIGNALS,
   FakeLlmClient,
   LlmBudget,
   MemoryUsageStore,
   SAMPLE_INTERVIEW_PREP,
   type ModelScore,
+  uniformSubScores,
 } from "@job-radar/core";
 import { addNote, addPersonToOffer, createApplication, moveStage } from "@job-radar/db";
 import { describe, expect, it } from "vitest";
@@ -26,16 +28,13 @@ const SECRETS = [JANE.name, JANE.email, JANE.linkedinUrl, JANE.phone, JANE.other
 
 const modelScore: ModelScore = {
   overall: 80,
-  skills_fit: 80,
-  seniority_fit: 80,
-  rate_fit: 50,
-  location_fit: 80,
-  engagement_fit: 80,
-  rationale: "Good overlap.",
+  reasons: [],
+  summary: "Good overlap.",
   red_flags: [],
   service_lines: [],
+  ...uniformSubScores(80),
   is_leadership: false,
-  eligibility: { restricted_to: [], owner_eligible: true },
+  eligibility: { ...NO_ELIGIBILITY_SIGNALS, restricted_to: [] },
   company: { stage: "unknown", engineering_team_size: null },
 };
 

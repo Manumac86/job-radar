@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { ashbyAdapter, greenhouseAdapter, leverAdapter } from "../src/adapters/ats";
+import {
+  ashbyAdapter,
+  greenhouseAdapter,
+  leverAdapter,
+  workableAdapter,
+} from "../src/adapters/ats";
 import { assertNormalized, fixture, fixtureContext } from "./helpers";
 
 describe("ATS adapters (recorded fixtures)", () => {
@@ -51,5 +56,61 @@ describe("ATS adapters (recorded fixtures)", () => {
     const ctx = fixtureContext({});
     await expect(ashbyAdapter.fetchOffers(ctx)).rejects.toThrow(/All 1 ashby boards failed/);
     expect(ctx.logs[0]).toMatch(/LiveKit: HTTP 404/);
+  });
+});
+
+describe("ATS boards from the company list (ats-target-companies)", () => {
+  it("Workable: reads the documented account endpoint and normalizes its jobs", async () => {
+    const ctx = fixtureContext(
+      { "api/accounts/aimco": fixture("workable-aimco.json") },
+      {
+        atsBoards: {
+          list: () => [{ id: 7, name: "Aimco Fictional", ats: "workable", slug: "aimco" }],
+          report: () => {},
+        },
+      },
+    );
+    const offers = await workableAdapter.fetchOffers({ ...ctx, sourceId: "workable" });
+    expect(offers).toHaveLength(2);
+    assertNormalized(offers);
+    expect(ctx.urls[0]).toBe("https://www.workable.com/api/accounts/aimco?details=true");
+    expect(offers[0]).toMatchObject({
+      externalId: "aimco:A1B2C3",
+      title: "Senior Platform Engineer",
+      companyName: "Aimco Fictional",
+      remotePolicy: "remote",
+      engagementType: "full-time",
+      location: "Lisbon, Portugal",
+    });
+    expect(offers[0]!.description).toContain("TypeScript");
+    expect(offers[1]!.location).toBe("Zurich, Zurich, Switzerland");
+    expect(offers[1]!.engagementType).toBe("contract");
+  });
+
+  it("reads the boards from the company list and reports each read", async () => {
+    const reports: [string, number | null, string | null][] = [];
+    const ctx = fixtureContext(
+      { "job-board/livekit": fixture("ashby-livekit.json") },
+      {
+        atsBoards: {
+          list: (ats) =>
+            ats === "ashby"
+              ? [
+                  { id: 1, name: "LiveKit", ats: "ashby", slug: "livekit" },
+                  { id: 2, name: "Gone Fictional", ats: "ashby", slug: "gone" },
+                ]
+              : [],
+          report: (b, r) => reports.push([b.name, r.openRoles, r.error]),
+        },
+      },
+    );
+    const offers = await ashbyAdapter.fetchOffers(ctx);
+    expect(offers).toHaveLength(3);
+    expect(reports).toEqual([
+      ["LiveKit", 3, null],
+      ["Gone Fictional", null, expect.stringMatching(/HTTP 404/)],
+    ]);
+    // The companies file is not read when the company list is given.
+    expect(ctx.urls.some((u) => u.includes("tailscale"))).toBe(false);
   });
 });

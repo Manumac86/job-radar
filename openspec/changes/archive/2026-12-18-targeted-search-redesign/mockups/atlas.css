@@ -1,0 +1,44 @@
+/* Mockup styles only: Star Atlas tokens from apps/web/src/app/globals.css. Not shipped. */
+@font-face{font-family:Geist;src:url(../../../../apps/web/src/app/fonts/geist-latin.woff2) format("woff2");font-weight:100 900}
+@font-face{font-family:Spectral;src:url(../../../../apps/web/src/app/fonts/spectral-300-italic-latin.woff2) format("woff2");font-style:italic;font-weight:300}
+@font-face{font-family:Spectral;src:url(../../../../apps/web/src/app/fonts/spectral-400-italic-latin.woff2) format("woff2");font-style:italic;font-weight:400}
+:root{--bg:#f3f5f8;--fg:#0e1730;--card:#fbfcfd;--muted:#e8ecf2;--mfg:#4b5670;--border:#cfd6e1;--primary:#c2321a;--flash:#d63a1e;--strong:#0e1730;--possible:#3d4b6b;--weak:#8791a6;--applied:#8a4f00;--short:#1f3b8a;--rail:#0a1021;--railfg:#c6cddc;--railacc:#16233d;--railflash:#ff4d2e;--ok:#1d6b45;--warn:#8a4f00;--bad:#b3261e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 Geist,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.app{display:grid;grid-template-columns:216px 1fr;min-height:100vh}
+.rail{background:var(--rail);color:var(--railfg);padding:14px 8px;display:flex;flex-direction:column;gap:2px}
+.brand{font:italic 300 21px Spectral,serif;color:#f2f2e9;padding:4px 10px 14px;border-bottom:1px solid #1d2a45;margin-bottom:8px}
+.rail .grp{font-size:11px;color:#7d89a3;padding:12px 10px 4px}
+.rail a{display:flex;justify-content:space-between;align-items:center;color:var(--railfg);text-decoration:none;padding:6px 10px;border-radius:3px;font-size:13.5px}
+.rail a.on{background:var(--railacc);color:#f2f2e9;box-shadow:inset 2px 0 0 var(--railflash)}
+.rail a .n{font-size:11.5px;color:#a3adc2}.rail a .n.hot{color:var(--railflash)}
+.rail .foot{margin-top:auto;border-top:1px solid #1d2a45;padding-top:8px}
+.top{height:44px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 24px;font-size:12.5px;color:var(--mfg)}
+.kbd{display:inline-block;border:1px solid var(--border);border-bottom-width:2px;border-radius:3px;padding:0 5px;font-size:11px;color:var(--fg);background:var(--card);min-width:18px;text-align:center}
+main{padding:20px 28px 40px}
+h1{font:italic 300 32px/1.1 Spectral,serif;margin:0}
+h2{font:italic 400 19px Spectral,serif;margin:0}
+.sub{color:var(--mfg);font-size:13px;margin-top:4px}
+.head{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1px solid var(--border);padding-bottom:14px;margin-bottom:16px}
+.plate{background:var(--card);border:1px solid var(--border);border-radius:4px}
+.pad{padding:14px 16px}
+.rule{border-top:1px solid var(--border)}
+.btn{display:inline-flex;white-space:nowrap;align-items:center;gap:6px;border:1px solid var(--border);background:var(--card);border-radius:3px;padding:5px 10px;font:500 12.5px Geist;color:var(--fg)}
+.btn.pri{background:var(--primary);border-color:var(--primary);color:#fff}
+.btn .kbd{margin-left:2px}
+.btn.pri .kbd{background:transparent;color:#fff;border-color:#ffffff88}
+.name{font:italic 400 16px Spectral,serif}
+.co{font-size:12.5px;color:var(--mfg)}
+.dot{display:inline-block;border-radius:50%;background:var(--strong);vertical-align:middle}
+.d12{width:12px;height:12px}.d8{width:8px;height:8px;background:var(--possible)}.d4{width:4px;height:4px;background:var(--weak)}
+.ring{outline:2px solid var(--flash);outline-offset:2px}
+.tag{display:inline-block;border:1px solid var(--border);border-radius:2px;padding:0 5px;font-size:11.5px;color:var(--mfg)}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.mark{font-weight:600}
+table{width:100%;border-collapse:collapse}th{font-weight:500;font-size:12px;color:var(--mfg);text-align:left;padding:7px 12px;border-bottom:1px solid var(--border)}td{padding:7px 12px;border-bottom:1px solid var(--border);vertical-align:top}
+.num{text-align:right}
+.bar{height:6px;background:var(--muted);border-radius:1px;position:relative}.bar i{position:absolute;inset:0 auto 0 0;background:var(--strong)}.bar i.over{background:var(--warn)}
+.fold{border-top:1px solid var(--border);padding:9px 16px;display:flex;justify-content:space-between;color:var(--mfg);font-size:13px}
+.fold b{color:var(--fg);font-weight:500}
+.note{font-size:11px;color:var(--mfg);border:1px dashed var(--border);padding:6px 8px;border-radius:3px;margin-top:14px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.alert{border:1px solid var(--warn);border-left-width:3px;background:#fff8ee;padding:9px 12px;border-radius:3px;font-size:13px}

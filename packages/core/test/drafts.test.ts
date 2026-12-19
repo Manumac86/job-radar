@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   FakeLlmClient,
+  LONG_ANSWER_CHARS,
+  asksForLonger,
   draftApplication,
+  draftSchemaFor,
+  groundDraft,
+  modelDraftSchema,
   emptyCompanyProfile,
   groundFigures,
   type ModelDraft,
@@ -38,6 +43,7 @@ const base: ModelDraft = {
   suggested_rate: { amount: 50, currency: "EUR", period: "hour", reasoning: "Market rate." },
   verify_before_sending: [],
   company_facts_used: [],
+  claims: [],
 };
 
 describe("draft grounding", () => {
@@ -187,5 +193,82 @@ describe("drafts for a CV variant", () => {
       "Candidate CV (trusted, the only source of facts):",
     );
     expect(client.requests[0]!.prompt).not.toContain("CV to emphasize");
+  });
+});
+
+describe("draft grounding trusts only facts about the owner", () => {
+  it("does not take a Job Radar setting (the daily scoring cap) as a fact", async () => {
+    const client = new FakeLlmClient([
+      { ...base, message: "Hi Northwind team, I shipped features used by 300 users." },
+    ]);
+    const { draft } = await draftApplication({ client }, profile, offer);
+    expect(profile.preferences.scoring.daily_caps.scoring).toBe(300);
+    expect(draft.message).toContain("[VERIFY: 300 users]");
+  });
+});
+
+describe("claims cite the CV (cited-generated-text D4)", () => {
+  const cv = "Led the frontend of an agentic RAG analytics platform.";
+
+  it("keeps a claim whose CV line is in the CV and lists one whose line is not", () => {
+    const g = groundDraft(
+      {
+        ...base,
+        message: "Hello, I led the frontend of an agentic RAG platform.",
+        screening_answers: [],
+        claims: [
+          { claim: "Led a RAG frontend", cv_line: "frontend of an agentic RAG analytics platform" },
+          { claim: "Managed 25 engineers", cv_line: "managed a team of 25" },
+        ],
+      },
+      [cv],
+      "",
+    );
+    expect(g.claims).toEqual([
+      { claim: "Led a RAG frontend", cv_line: "frontend of an agentic RAG analytics platform" },
+      { claim: "Managed 25 engineers", cv_line: null },
+    ]);
+    expect(g.verify_before_sending).toContain("Not found in your CV: Managed 25 engineers");
+  });
+
+  it("caps screening answers at 600 characters unless the instruction asks for more", () => {
+    const answer = { question: "Why us?", answer: "x".repeat(601) };
+    const draft = { ...base, screening_answers: [answer] };
+    expect(modelDraftSchema.safeParse(draft).success).toBe(false);
+    expect(draftSchemaFor(LONG_ANSWER_CHARS).safeParse(draft).success).toBe(true);
+    expect(asksForLonger("Make the answers longer")).toBe(true);
+    expect(asksForLonger("Respuestas más detalladas")).toBe(true);
+    expect(asksForLonger("shorter, emphasize RAG")).toBe(false);
+  });
+
+  it("rejects more than eight claims", () => {
+    const claim = { claim: "A claim", cv_line: null };
+    expect(modelDraftSchema.safeParse({ ...base, claims: Array(9).fill(claim) }).success).toBe(
+      false,
+    );
+  });
+});
+
+describe("claims and answer length, review follow-ups (cited-generated-text D4)", () => {
+  it("does not take a word or two of the CV as proof of a claim", () => {
+    const g = groundDraft(
+      {
+        ...base,
+        message: "Hello, I managed a large team.",
+        screening_answers: [],
+        claims: [{ claim: "Managed a team of 25", cv_line: "and" }],
+      },
+      ["Led the frontend and the backend."],
+      "",
+    );
+    expect(g.claims).toEqual([{ claim: "Managed a team of 25", cv_line: null }]);
+    expect(g.verify_before_sending).toContain("Not found in your CV: Managed a team of 25");
+  });
+
+  it("reads a request for shorter answers as short", () => {
+    expect(asksForLonger("less detailed answers")).toBe(false);
+    expect(asksForLonger("no need to elaborate")).toBe(false);
+    expect(asksForLonger("respuestas sin tanto detalle")).toBe(false);
+    expect(asksForLonger("more detail on RAG")).toBe(true);
   });
 });

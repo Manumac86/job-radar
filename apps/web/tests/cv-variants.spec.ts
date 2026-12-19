@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openFold } from "./folds";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -45,14 +46,16 @@ test("add, rename and refresh: the shortlisted offer gets a recommendation", asy
   await expect(page.getByText(/1 shortlisted offers? queued/).first()).toBeVisible();
 
   await openOffer(page);
+  await openFold(page, "why");
   const rec = page.getByTestId("cv-recommendation");
   await expect(rec).toContainText("Recommended CV: Engineering Lead", { timeout: 15_000 });
-  await expect(rec).toContainText("May be missing from this CV:");
-  await expect(rec).toContainText("Kubernetes");
+  // The variant's gaps are listed once, under What a recruiter will miss (redesign F1).
+  await expect(page.getByTestId("recruiter-miss")).toContainText("Kubernetes");
 });
 
 test("drafts are written for a CV and Mark as applied records the CV sent", async ({ page }) => {
   await openOffer(page);
+  await openFold(page, "draft");
   await expect(page.getByRole("combobox", { name: "CV to write for" })).toContainText(
     "Engineering Lead (recommended)",
   );
@@ -66,12 +69,27 @@ test("drafts are written for a CV and Mark as applied records the CV sent", asyn
   await expect(page.getByRole("combobox", { name: "CV you sent" })).toContainText(
     "Engineering Lead",
   );
+  await page.getByRole("dialog").getByRole("radio", { name: "Referral" }).first().check();
   await page.getByRole("button", { name: "Confirm applied" }).click();
   await expect(page.getByTestId("application-stage")).toHaveText("Applied");
 
-  await page.goto("/");
+  await page.goto("/metrics");
+  await page.getByTestId("response-patterns").locator("summary").click();
   await page.getByRole("tab", { name: "CV sent" }).click();
   await expect(page.getByRole("tabpanel")).toContainText("Engineering Lead");
+});
+
+test("with variants and nothing to pre-select, the CV must be chosen", async ({ page }) => {
+  // RAG Consultant has no draft and no recommended variant (apply-with-context, scenario
+  // "Nothing pre-selected").
+  await page.goto("/offers?q=Fabrikam");
+  await page.getByRole("link", { name: "RAG Consultant" }).click();
+  await page.getByRole("button", { name: "Mark as applied" }).click();
+  await expect(page.getByRole("combobox", { name: "CV you sent" })).toContainText("Choose the CV");
+  await page.getByRole("dialog").getByRole("radio", { name: "None" }).check();
+  await expect(page.getByTestId("apply-problem")).toHaveText("Choose the CV you sent");
+  await expect(page.getByRole("button", { name: "Confirm applied" })).toBeDisabled();
+  await page.keyboard.press("Escape");
 });
 
 test("the CV sent can be changed from the pipeline, and a variant can be deleted", async ({
@@ -82,7 +100,10 @@ test("the CV sent can be changed from the pipeline, and a variant can be deleted
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("combobox", { name: "CV sent" }).click();
   await page.getByRole("option", { name: "Master CV" }).click();
-  await expect(page.getByText("CV sent: Master CV").first()).toBeVisible();
+  // The contact chosen when applying is shown; CV and contact are saved together.
+  await expect(sheet.getByRole("radio", { name: "Referral" })).toBeChecked();
+  await sheet.getByRole("button", { name: "Save details" }).click();
+  await expect(page.getByText("Details saved").first()).toBeVisible();
   await page.keyboard.press("Escape");
 
   await openOffer(page);

@@ -31,6 +31,7 @@ export interface ProfileStatus {
 /** Holds the current profile; scoring and drafting refuse to run while it is invalid. */
 export class ProfileService {
   private current: Profile | null = null;
+  private loadedHooks: ((previous: Profile | null, next: Profile) => void)[] = [];
   private lastStatus: ProfileStatus;
 
   constructor(
@@ -50,6 +51,11 @@ export class ProfileService {
     };
   }
 
+  /** Runs after each successful load with the previous profile (null on the first load). */
+  onLoaded(hook: (previous: Profile | null, next: Profile) => void): void {
+    this.loadedHooks.push(hook);
+  }
+
   reload(now = new Date()): ProfileStatus {
     if (this.seedDir) {
       for (const f of ensureProfileFiles(this.dir, this.seedDir))
@@ -57,7 +63,17 @@ export class ProfileService {
     }
     const result = loadProfile(this.dir, now);
     if (result.ok) {
+      const previous = this.current;
       this.current = result.profile;
+      for (const hook of this.loadedHooks) {
+        try {
+          hook(previous, result.profile);
+        } catch (err) {
+          log.error("profile loaded hook failed", {
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
       this.lastStatus = {
         status: "ok",
         loadedAt: now.toISOString(),

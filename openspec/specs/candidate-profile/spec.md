@@ -118,3 +118,117 @@ The bundled seed profile SHALL describe a fictional candidate and SHALL contain 
 #### Scenario: Profile replaced
 - **WHEN** the user saves their own CV
 - **THEN** the notice disappears
+
+### Requirement: Weekly targets
+The preferences SHALL hold weekly targets for new target companies, applications, recruiter contacts, decision-maker contacts, peer connections, follow-ups, posts and comments, each a whole number from 0 to 100. Defaults SHALL be 15, 10, 10, 10, 5, 10, 2 and 15. The owner SHALL be able to edit them in Settings.
+
+#### Scenario: Defaults
+- **WHEN** the preferences have no weekly targets
+- **THEN** the weekly plan uses 15, 10, 10, 10, 5, 10, 2 and 15
+
+#### Scenario: Target edited
+- **WHEN** the owner sets applications to 6 in Settings and saves
+- **THEN** the weekly plan shows a target of 6 applications
+
+### Requirement: Interview material in the profile
+The profile SHALL include an optional interview file holding the story bank, career answers and questions to ask. It SHALL be validated like the other profile files, editable from Settings, and the example seed profile SHALL include a fictional one.
+
+#### Scenario: Missing file
+- **WHEN** the profile has no interview file
+- **THEN** the profile loads and the story bank, career answers and questions are empty
+
+#### Scenario: Invalid story
+- **WHEN** a story has a theme that is not in the list
+- **THEN** Settings shows the exact field error and the other stories still load
+
+### Requirement: Pay ranges per scenario
+The preferences SHALL hold optional pay ranges for four scenarios: remote from the home country, UK and Switzerland (yearly gross), and freelance (day rate), each with a minimum, a maximum and a currency. The minimum SHALL be lower than the maximum. The owner SHALL be able to edit them in Settings.
+
+#### Scenario: Single figure refused
+- **WHEN** the owner saves the UK range with minimum 90000 and maximum 90000
+- **THEN** Settings refuses it with "Give a range: the minimum must be lower than the maximum"
+
+#### Scenario: Day rate below the scoring minimum
+- **WHEN** the freelance range starts at 350 and the minimum day rate for scoring is 400
+- **THEN** Settings saves it and warns that the range starts below the scoring minimum
+
+### Requirement: Reply facts
+The preferences SHALL hold optional reply facts: a location line, working hours and time-zone overlap, start availability, phone, preferred call slots and LinkedIn URL, editable in Settings. They SHALL stay in the local profile and SHALL never be logged.
+
+#### Scenario: Facts saved
+- **WHEN** the owner saves start availability "two weeks' notice"
+- **THEN** quick replies use "two weeks' notice" for the start date
+
+### Requirement: Work authorization and sponsorship
+The profile SHALL state the regions where the owner has the right to work and whether the owner is open to relocation with visa sponsorship (default no). Any region not listed SHALL count as no right to work. The owner SHALL edit both in Settings, where the regions appear as a list with common choices (EU/EEA, UK, US, Canada, Switzerland) and free entries.
+
+#### Scenario: Right to work edited in the app
+- **WHEN** the owner adds "EU/EEA", leaves "UK" and "US" out, turns on "Open to relocation with visa sponsorship" and saves
+- **THEN** the preferences file records the EU/EEA right to work and the sponsorship openness, and offers scored afterwards use them
+
+#### Scenario: Existing profile without the new field
+- **WHEN** a profile written before this change is loaded
+- **THEN** it loads without error, its work-authorization list is kept as the right-to-work list, and sponsorship openness is off
+
+### Requirement: Score weights
+The preferences SHALL hold one weight per sub-score, from 0 to 100, with Job Radar's defaults when absent. At least one weight SHALL be above 0. The owner SHALL edit them in Settings → Scoring.
+
+#### Scenario: Profile without weights
+- **WHEN** a profile written before this change is loaded
+- **THEN** it uses the default weights
+
+#### Scenario: All weights zero
+- **WHEN** the owner sets every weight to 0 and saves
+- **THEN** the form refuses the value and the file is not written
+
+### Requirement: Apply review level
+The preferences SHALL hold the score below which "Mark as applied" shows the recruiter view, from 0 to 100, with a default of 65, editable in Settings → Scoring.
+
+#### Scenario: Level changed
+- **WHEN** the owner sets the level to 55 and marks as applied an offer scoring 60
+- **THEN** the dialog does not ask why, unless the offer is not eligible
+
+### Requirement: CV results check
+The owner SHALL be able to check the master CV or any CV variant from Settings. The check SHALL list every bullet in the experience entries that states no measurable result, found without any model: a bullet with no digit, percentage, amount or count word. For each listed bullet, it SHALL show one question suggesting which result to ask the owner for. A suggested question SHALL contain no number. The check SHALL never change the CV.
+
+#### Scenario: Bullet without a result
+- **WHEN** a variant has the bullet "Owned the merchant dashboard (React, TypeScript, PostgreSQL) and its design system." and the owner clicks "Check"
+- **THEN** that bullet is listed under "No measurable result" with a question such as "How many merchants used the dashboard?"
+
+#### Scenario: Bullet with a result
+- **WHEN** a bullet reads "cut page load time by half"
+- **THEN** it is not listed
+
+#### Scenario: Suggestion with a number
+- **WHEN** the model's suggestion for a bullet is "Say it served 5,000 merchants"
+- **THEN** the suggestion is discarded and the bullet is listed with "Ask yourself which result this work had"
+
+### Requirement: CV consistency check
+The same check SHALL compare the CV being checked with the master CV and with the story bank, and list contradictions in job titles, dates, stack and language level. Each contradiction SHALL quote the text from both sides word for word and name where the other side comes from (the master CV or a story's title). A contradiction whose quotes are not found verbatim SHALL be dropped. The master CV SHALL be compared with the story bank only.
+
+#### Scenario: Stack contradiction
+- **WHEN** a variant says "vector search with MongoDB Atlas" and the story "Search relaunch" says "we moved the embeddings to Milvus"
+- **THEN** one stack contradiction is listed with both quotes and "Story: Search relaunch"
+
+#### Scenario: Dates contradiction
+- **WHEN** the master CV gives a role as "2021 – 2023" and a variant gives the same role as "2020 – 2023"
+- **THEN** one dates contradiction is listed with both quotes and "Master CV"
+
+#### Scenario: Invented quote
+- **WHEN** the model returns a contradiction quoting text that is not in the variant
+- **THEN** that contradiction is not shown
+
+#### Scenario: No story bank
+- **WHEN** the profile has no interview file and the owner checks a variant
+- **THEN** the variant is compared with the master CV only, and the result says the story bank is empty
+
+### Requirement: CV check results kept
+The last result of each CV's check SHALL be kept and shown with its date. When the checked CV, the master CV or the story bank changes afterwards, the result SHALL be marked "Out of date: check again". A check SHALL be one model call counted in the daily budget, run only when the owner asks.
+
+#### Scenario: CV edited after a check
+- **WHEN** the owner checks a variant and then edits it
+- **THEN** the result is still shown, marked "Out of date: check again"
+
+#### Scenario: Daily budget reached
+- **WHEN** the daily model budget is used up and the owner clicks "Check"
+- **THEN** the results check without the questions is shown, and the page says the questions and the consistency check need budget tomorrow

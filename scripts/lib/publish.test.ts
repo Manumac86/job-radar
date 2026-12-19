@@ -59,6 +59,17 @@ describe("publishSync", () => {
     expect(!r.ok && r.problems).toContain("secrets/private-terms.txt: secret or data path");
   });
 
+  it("refuses a Switzer font file, which may not be redistributed", () => {
+    commit("cv.md", "Example CV\n");
+    mkdirSync(join(dir, "fonts"));
+    commit("fonts/Switzer-Variable.woff2", "font");
+    const r = publishSync(dir, "first");
+    expect(r).toEqual({
+      ok: false,
+      problems: ["fonts/Switzer-Variable.woff2: font that may not be redistributed"],
+    });
+  });
+
   it("adds one orphan commit with the same tree and the noreply identity", () => {
     const head = commit("cv.md", "Example CV\n");
     const r = publishSync(dir, "first");

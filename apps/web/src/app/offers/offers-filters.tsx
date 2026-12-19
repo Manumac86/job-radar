@@ -1,6 +1,7 @@
 "use client";
 
 import { Search, X } from "lucide-react";
+import { ELIGIBILITY_LABELS, ELIGIBILITY_STATUSES } from "@job-radar/core/eligibility";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
@@ -109,6 +110,16 @@ export function OffersFilters({ sources }: { sources: { id: string; name: string
             Show applied
           </Label>
         </div>
+        <div className="flex items-center gap-2 px-1">
+          <Switch
+            id="show-ineligible"
+            checked={v("ineligible") === "1"}
+            onCheckedChange={(on) => set("ineligible", on ? "1" : "")}
+          />
+          <Label htmlFor="show-ineligible" className="text-sm font-normal">
+            Show not eligible
+          </Label>
+        </div>
         {active ? (
           <Button
             variant="ghost"
@@ -133,6 +144,16 @@ export function OffersFilters({ sources }: { sources: { id: string; name: string
             { value: "possible", label: "Possible" },
             { value: "weak", label: "Weak" },
           ]}
+        />
+        <FilterSelect
+          label="Eligibility"
+          param="eligibility"
+          value={v("eligibility")}
+          onChange={set}
+          options={ELIGIBILITY_STATUSES.map((value) => ({
+            value,
+            label: ELIGIBILITY_LABELS[value],
+          }))}
         />
         <FilterSelect
           label="Engagement"
